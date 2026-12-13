@@ -43,6 +43,20 @@ Lightweight Android Debugging Companion for macOS
 brew install --cask android-platform-tools
 ```
 
+## 通过 Homebrew 安装验收版
+
+请先退出正在运行的 Adby。验收版与原版共用偏好和会话。[配方](Formula/adby-dev.rb)会在本机编译工作台分支的最新源码，需要 Xcode 26 或配套命令行工具及 macOS 26 SDK。
+
+```bash
+brew tap caikaidev/adby https://github.com/caikaidev/Adby.git
+git -C "$(brew --repository caikaidev/adby)" switch codex/adby-2-workbench
+HOMEBREW_NO_AUTO_UPDATE=1 brew install --HEAD --formula caikaidev/adby/adby-dev
+adby --version
+open "$(brew --prefix caikaidev/adby/adby-dev)/libexec/Adby.app"
+```
+
+若 Homebrew 提示需要信任配方，检查配方后执行 `brew trust --formula caikaidev/adby/adby-dev`，再重试安装。预编译 Cask 待验收通过后发布。[更新、卸载及发布说明](docs/homebrew.zh-CN.md)。
+
 ## 运行
 
 在源码目录打开终端并运行：

@@ -1,9 +1,12 @@
 name: Workbench macOS
 on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
   workflow_dispatch:
     inputs:
       package_app:
-        description: Also build and upload a macOS application
+        description: Build an acceptance ZIP and Homebrew cask instead of running tests
         type: boolean
         required: false
         default: false
@@ -13,7 +16,18 @@ concurrency:
   group: workbench-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  compile:
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Compile Adby in Debug mode
+        run: swift build --configuration debug --product Adby --disable-automatic-resolution
   verify:
+    if: github.event_name == 'workflow_dispatch' && !inputs.package_app
     runs-on: macos-26
     timeout-minutes: 20
     steps:
@@ -68,7 +82,7 @@ jobs:
         run: swift test --skip-build --filter 'AdbyUITests\.[S-Z]' --skip TerminalWorkspaceTests
         timeout-minutes: 3
   package:
-    if: inputs.package_app
+    if: github.event_name == 'workflow_dispatch' && inputs.package_app
     runs-on: macos-26
     timeout-minutes: 15
     steps:
@@ -87,8 +101,14 @@ jobs:
           test -n "$server"
           cmp "$server" Sources/Adby/Resources/scrcpy/scrcpy-server
           shasum -a 256 "$server" dist/*.zip
+      - name: Prepare the Homebrew cask without publishing
+        run: |
+          ./scripts/homebrew-cask.sh dist/adby-2.0.0-macos-arm64.zip > dist/adby.rb
+          ruby -c dist/adby.rb
       - uses: actions/upload-artifact@v6
         with:
           name: Adby-workbench-macOS
-          path: dist/*.zip
+          path: |
+            dist/*.zip
+            dist/adby.rb
           retention-days: 7

@@ -23,8 +23,13 @@ done
 ICON="Assets/AppIcon.icns"
 [[ -f "$ICON" ]] || { echo "Missing $ICON. Generate it with: python3 Assets/make_icon.py" >&2; exit 1; }
 
-swift build -c release --product "$NAME"
-BIN="$(swift build -c release --show-bin-path)"
+SWIFT_ARGS=(-c release)
+if [[ -n "${HOMEBREW_FORMULA_PREFIX:-}" ]]; then
+    # Match Homebrew's std_swift_args on macOS. The formula build is already sandboxed.
+    SWIFT_ARGS+=(--disable-sandbox --disable-automatic-resolution)
+fi
+swift build "${SWIFT_ARGS[@]}" --product "$NAME"
+BIN="$(swift build "${SWIFT_ARGS[@]}" --show-bin-path)"
 STAGING="$(mktemp -d "$OUTPUT/.package.XXXXXX")"
 trap 'rm -rf "$STAGING"' EXIT
 BUNDLE="$STAGING/$NAME.app"

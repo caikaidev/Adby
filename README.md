@@ -41,6 +41,20 @@ A lightweight macOS app for manual Android verification and agent-driven develop
 brew install --cask android-platform-tools
 ```
 
+## Homebrew preview
+
+Quit any running copy of Adby first. This [formula](Formula/adby-dev.rb) builds the current workbench branch on your Mac using Xcode 26 or matching command line tools and the macOS 26 SDK. The app and existing installations share preferences and sessions.
+
+```bash
+brew tap caikaidev/adby https://github.com/caikaidev/Adby.git
+git -C "$(brew --repository caikaidev/adby)" switch codex/adby-2-workbench
+HOMEBREW_NO_AUTO_UPDATE=1 brew install --HEAD --formula caikaidev/adby/adby-dev
+adby --version
+open "$(brew --prefix caikaidev/adby/adby-dev)/libexec/Adby.app"
+```
+
+If Homebrew requests trust, review the formula and run `brew trust --formula caikaidev/adby/adby-dev`, then retry the install. The prebuilt cask is pending acceptance. [Update, uninstall and release instructions (Chinese)](docs/homebrew.zh-CN.md).
+
 ## Run
 
 Open the source folder in a terminal and run:

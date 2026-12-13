@@ -5,6 +5,7 @@ All notable changes to this project are listed here. Versions before 1.0 may cha
 ## [Unreleased]
 
 ### Added
+- Homebrew source installation for the workbench preview and a checksum-pinned cask generator for Apple Silicon releases. GitHub Actions compiles non-draft PRs and keeps tests and packaging manual.
 - Checkout sidebar, task creation, command palette and recursive shell, Agent, history, verification and source panes.
 - Read-only Git history with parent selection, arbitrary commit comparison and worktree creation from a revision.
 - TapHound verification reports, explicit adb selection, Logcat-to-draft actions and mirror coexistence with Changes.
