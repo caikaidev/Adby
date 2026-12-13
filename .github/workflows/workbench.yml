@@ -36,8 +36,8 @@ jobs:
           ditto -x -k dist/adby-2.0.0-macos-arm64.zip "$RUNNER_TEMP/check"
           app="$RUNNER_TEMP/check/Adby.app"
           codesign --verify --deep --strict "$app"
-          lipo -verify_arch arm64 "$app/Contents/MacOS/Adby"
-          server="$(find "$app/Contents/Resources" -path '*/scrcpy/scrcpy-server' -type f -print -quit)"
+          lipo "$app/Contents/MacOS/Adby" -verify_arch arm64
+          server="$(find "$app/Contents/Resources" -path '*/scrcpy/scrcpy-server' -type f -print)"
           test -n "$server"
           cmp "$server" Sources/Adby/Resources/scrcpy/scrcpy-server
           shasum -a 256 "$server" dist/*.zip

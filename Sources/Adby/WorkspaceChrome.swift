@@ -3,64 +3,121 @@ import AppKit
 import SwiftUI
 import AdbyCore
 
-/// Compact tabs above the terminal. Hidden while a checkout owns a single
-/// terminal so the shell still gets the full content height.
+/// The add button stays reachable when the strip overflows. Hovering swaps
+/// only the close button's opacity, leaving every label and hit target in place.
 struct SessionTabStrip: View {
     @EnvironmentObject private var terminals: TerminalWorkspace
     let onClose: (TerminalWorkspace.Session) -> Void
     let onAdd: () -> Void
+    @State private var hovered: UUID?
+
+    static let gap: CGFloat = 3
+    static let minimumTabWidth: CGFloat = 112
+
+    static func tabWidth(available: CGFloat, count: Int) -> CGFloat {
+        guard count > 0 else { return 0 }
+        return max(minimumTabWidth, (available - CGFloat(count - 1) * gap) / CGFloat(count))
+    }
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-          HStack(spacing: 2) {
-            let visible = terminals.sessions.filter { $0.context.path == (terminals.activeContext?.path ?? "") }
-            ForEach(visible) { session in
-                let selected = session.id == terminals.selectedID
-                Button { terminals.select(session.id) } label: {
-                    HStack(spacing: 6) {
-                        Text("\((visible.firstIndex { $0.id == session.id } ?? 0) + 1)").monospacedDigit()
-                        Text(terminals.customTitles[session.id] ?? session.controller.title)
-                            .lineLimit(1).frame(maxWidth: 135).truncationMode(.middle)
-                    }
-                    .font(AppFont.caption)
-                    .padding(.horizontal, 9)
-                    .frame(height: 24)
-                    .background(selected ? Theme.surface : Color.clear, in: RoundedRectangle(cornerRadius: 6))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(session.controller.currentDirectory)
-                .contextMenu {
-                    Button(L("Rename terminal")) {
-                        let alert = NSAlert()
-                        alert.messageText = L("Rename terminal")
-                        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
-                        field.stringValue = terminals.customTitles[session.id] ?? ""
-                        alert.accessoryView = field
-                        alert.addButton(withTitle: L("OK"))
-                        alert.addButton(withTitle: L("Cancel"))
-                        alert.window.initialFirstResponder = field
-                        if alert.runModal() == .alertFirstButtonReturn {
-                            terminals.customTitles[session.id] = field.stringValue.isEmpty ? nil : field.stringValue
+        let path = terminals.activeContext?.path ?? ""
+        let visible = terminals.sessions.filter { $0.context.path == path }
+        return HStack(spacing: 5) {
+            GeometryReader { area in
+                let width = Self.tabWidth(available: area.size.width, count: visible.count)
+                ScrollViewReader { scroll in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: Self.gap) {
+                            ForEach(Array(visible.enumerated()), id: \.element.id) { index, session in
+                                tab(session, number: index + 1)
+                                    .frame(width: width, height: 28)
+                                    .id(session.id)
+                            }
                         }
                     }
-                    Button(L("Close Terminal")) { onClose(session) }
-                        .disabled(terminals.sessions.count <= 1)
+                    .onAppear { scroll.scrollTo(terminals.selectedID) }
+                    .onChange(of: terminals.selectedID) { _, id in scroll.scrollTo(id) }
+                    .onChange(of: area.size.width) { scroll.scrollTo(terminals.selectedID) }
                 }
             }
             Button(action: onAdd) {
-                Image(systemName: "plus").font(.system(size: 10, weight: .semibold))
-                    .frame(width: 22, height: 22)
+                Image(systemName: "plus").font(.system(size: 11, weight: .semibold))
+                    .frame(width: 25, height: 26).contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
             .disabled(!terminals.canAdd)
             .help(L("New Terminal"))
-            Spacer(minLength: 0)
-          }
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 6)
         .frame(height: 28)
+        .padding(.vertical, 3)
         .background(Theme.panel)
+        .onChange(of: path) { hovered = nil }
+    }
+
+    private func tab(_ session: TerminalWorkspace.Session, number: Int) -> some View {
+        let selected = session.id == terminals.selectedID
+        let over = hovered == session.id
+        let title = terminals.customTitles[session.id] ?? session.controller.title
+        let label = title.isEmpty ? L("Terminal") : title
+        return ZStack(alignment: .trailing) {
+            Button { terminals.select(session.id) } label: {
+                HStack(spacing: 3) {
+                    Text("\(number)").monospacedDigit().frame(width: 22)
+                        .foregroundStyle(selected ? Theme.accent : Theme.secondaryText)
+                    Text(label).lineLimit(1).truncationMode(.middle)
+                        .frame(maxWidth: .infinity)
+                    Color.clear.frame(width: 22)
+                }
+                .padding(.horizontal, 3)
+                .frame(height: 28)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(label + "\n" + session.controller.currentDirectory)
+            if terminals.sessions.count > 1 {
+                Button { onClose(session) } label: {
+                    Image(systemName: "xmark").font(.system(size: 10, weight: .semibold))
+                        .frame(width: 22, height: 22).contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .help(L("Close Terminal"))
+                .accessibilityLabel(L("Close Terminal") + " \(number) " + label)
+                .opacity(over ? 1 : 0)
+                .allowsHitTesting(over)
+                .padding(.trailing, 3)
+            }
+        }
+        .font(AppFont.caption)
+        .background(selected ? Theme.surface : (over ? Theme.selection.opacity(0.5) : Color.clear),
+                    in: RoundedRectangle(cornerRadius: 6))
+        .overlay(alignment: .bottom) {
+            if selected { Capsule().fill(Theme.accent).frame(height: 2).padding(.horizontal, 6) }
+        }
+        .contentShape(Rectangle())
+        .onHover { inside in
+            if inside { hovered = session.id }
+            else if hovered == session.id { hovered = nil }
+        }
+        .contextMenu {
+            Button(L("Rename terminal")) { rename(session) }
+            Button(L("Close Terminal")) { onClose(session) }.disabled(terminals.sessions.count <= 1)
+        }
+    }
+
+    private func rename(_ session: TerminalWorkspace.Session) {
+        let alert = NSAlert()
+        alert.messageText = L("Rename terminal")
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
+        field.stringValue = terminals.customTitles[session.id] ?? ""
+        alert.accessoryView = field
+        alert.addButton(withTitle: L("OK"))
+        alert.addButton(withTitle: L("Cancel"))
+        alert.window.initialFirstResponder = field
+        if alert.runModal() == .alertFirstButtonReturn {
+            let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            terminals.customTitles[session.id] = name.isEmpty ? nil : name
+        }
     }
 }
 

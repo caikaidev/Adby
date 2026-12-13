@@ -14,6 +14,17 @@ final class TerminalWorkspaceTests: XCTestCase {
         var simulatedKeyWindow = true
         override var isKeyWindow: Bool { simulatedKeyWindow }
     }
+    func testTabsShareWidthAndScrollOnlyBelowMinimum() {
+        XCTAssertEqual(SessionTabStrip.tabWidth(available: 380, count: 0), 0)
+        for count in 1...8 {
+            let width = SessionTabStrip.tabWidth(available: 1097, count: count)
+            let total = width * CGFloat(count) + SessionTabStrip.gap * CGFloat(count - 1)
+            XCTAssertEqual(total, 1097, accuracy: 0.001)
+        }
+        XCTAssertEqual(SessionTabStrip.tabWidth(available: 420, count: 8), SessionTabStrip.minimumTabWidth)
+        XCTAssertEqual(SessionTabStrip.tabWidth(available: 1, count: 2), SessionTabStrip.minimumTabWidth)
+    }
+
     func testPerCheckoutPaneRestorationAtTerminalLimit() throws {
         _ = NSApplication.shared
         let suite = "adby-tests-" + UUID().uuidString
