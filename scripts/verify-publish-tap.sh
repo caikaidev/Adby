@@ -2,31 +2,40 @@
 # Bootstrap the verified Adby preview from a Mac with the owner's GitHub CLI.
 set -euo pipefail
 publish=false
-case "${1:-}" in
-    "") ;;
-    --publish) publish=true ;;
-    *) echo 'Usage: bash verify-publish-tap.sh [--publish]' >&2; exit 2 ;;
-esac
-[[ $# -le 1 ]] || { echo 'Too many arguments' >&2; exit 2; }
+from_ci=false
+for flag in "$@"; do
+    case "$flag" in
+        --publish) publish=true ;;
+        --from-ci) from_ci=true ;;
+        *) echo 'Usage: bash verify-publish-tap.sh [--from-ci] [--publish]' >&2; exit 2 ;;
+    esac
+done
 [[ "$(uname -s)" == Darwin ]] || { echo 'macOS is required.' >&2; exit 1; }
 case "$(uname -m)" in
     x86_64|arm64) ;;
     *) echo "Unknown Mac architecture: $(uname -m)" >&2; exit 1 ;;
 esac
-for tool in git swift xcrun; do
+macos="$(sw_vers -productVersion)"
+[[ "${macos%%.*}" -ge 14 ]] || { echo "Adby requires macOS 14 or newer." >&2; exit 1; }
+tools=(git lipo)
+if "$from_ci"; then tools+=(gh); else tools+=(swift xcrun); fi
+if "$publish"; then tools+=(gh python3); fi
+for tool in "${tools[@]}"; do
     command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }
 done
-sdk="$(xcrun --sdk macosx --show-sdk-version)"
-swift_version="$(swift --version | head -n 1)"
-echo "Mac $(uname -m) · macOS SDK $sdk · $swift_version"
-if [[ "${sdk%%.*}" -lt 26 ]]; then
-    echo "This build needs macOS SDK 26 or newer. Check xcode-select -p and the active Xcode or Command Line Tools." >&2
-    exit 1
-fi
-if [[ "$swift_version" =~ Swift[[:space:]]version[[:space:]]([0-9]+)\.([0-9]+) ]]; then
-    if (( BASH_REMATCH[1] < 6 || (BASH_REMATCH[1] == 6 && BASH_REMATCH[2] < 2) )); then
-        echo "SwiftTerm requires Swift 6.2 or newer. Check the active developer tools." >&2
+if ! "$from_ci"; then
+    sdk="$(xcrun --sdk macosx --show-sdk-version)"
+    swift_version="$(swift --version 2>&1 | grep -m 1 "Swift version")"
+    echo "Mac $(uname -m) · macOS SDK $sdk · $swift_version"
+    if [[ "${sdk%%.*}" -lt 26 ]]; then
+        echo "This build needs macOS SDK 26 or newer. Check xcode-select -p or use --from-ci to try the verified universal build." >&2
         exit 1
+    fi
+    if [[ "$swift_version" =~ Swift[[:space:]]version[[:space:]]([0-9]+)\.([0-9]+) ]]; then
+        if (( BASH_REMATCH[1] < 6 || (BASH_REMATCH[1] == 6 && BASH_REMATCH[2] < 2) )); then
+            echo "SwiftTerm requires Swift 6.2 or newer. Check the active developer tools." >&2
+            exit 1
+        fi
     fi
 fi
 app=caikaidev/Adby
@@ -48,13 +57,10 @@ check_ci() {
     check_run "$validation_run" "$validation_sha"
     check_run "$package_run" "$package_sha"
 }
+export GH_HOST=github.com
+if "$from_ci" || "$publish"; then check_ci; fi
 if "$publish"; then
-    export GH_HOST=github.com
-    for tool in gh python3; do
-        command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }
-    done
     [[ "$(gh api user --jq .login)" == caikaidev ]] || { echo 'Expected caikaidev on github.com.' >&2; exit 1; }
-    check_ci
     if gh repo view "$tap" --json name >/dev/null 2>&1; then
         echo "$tap already exists. Nothing changed." >&2
         exit 1
@@ -68,8 +74,16 @@ git clone --single-branch --branch codex/adby-2-workbench "https://github.com/$a
 [[ "$(cat app/VERSION)" == "$version" ]]
 (
   cd app
-  ./package.sh
-  ./scripts/verify-package.sh "$version"
+  if "$from_ci"; then
+      archive="adby-$version-macos-universal.zip"
+      gh run download "$package_run" --repo "$app" --name Adby-universal --dir dist
+      (cd dist && shasum -a 256 -c "$archive.sha256")
+      ./scripts/verify-package.sh "$version" universal
+      ditto -x -k "dist/$archive" dist
+  else
+      ./package.sh
+      ./scripts/verify-package.sh "$version"
+  fi
   git diff --exit-code
 )
 echo "Verified application: $work/app/dist/Adby.app"
