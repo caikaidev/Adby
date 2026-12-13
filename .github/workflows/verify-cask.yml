@@ -27,7 +27,7 @@ jobs:
           brew install --cask caikaidev/tap/adby@dev
           codesign --verify --deep --strict /Applications/Adby.app
           plutil -extract AdbyReleaseVersion raw /Applications/Adby.app/Contents/Info.plist
-          command -v adby
+          adby --version | grep -F 'adby drive protocol'
       - name: Verify uninstall
         run: |
           brew uninstall --cask caikaidev/tap/adby@dev

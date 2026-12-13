@@ -7,7 +7,7 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-from sync_adby import latest, sync
+from sync_adby import fetch_releases, latest, sync
 
 
 def fixture(version="2.0.0", *, app_version=None, checksum=None):
@@ -39,6 +39,15 @@ class SyncTests(unittest.TestCase):
     def run_sync(self, release, files, dev=False):
         with patch("urllib.request.urlopen", side_effect=lambda url, timeout: io.BytesIO(files[url])):
             return sync(release, self.cask, dev=dev)
+
+    def test_metadata_uses_authenticated_api_on_actions(self):
+        with patch.dict("os.environ", {"GH_TOKEN": "fixture"}), \
+             patch("subprocess.check_output", return_value=b"[]") as call:
+            self.assertEqual(fetch_releases(), [])
+            self.assertEqual(call.call_args.args[0], [
+                "gh", "api", "--hostname", "github.com",
+                "repos/caikaidev/Adby/releases?per_page=100",
+            ])
 
     def test_no_stable_release(self):
         release, _ = fixture()

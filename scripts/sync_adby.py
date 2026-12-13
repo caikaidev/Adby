@@ -1,6 +1,8 @@
 """Update the local cask only from a verified public Adby release in the selected channel."""
 import hashlib
 import json
+import os
+import subprocess
 import plistlib
 import re
 import tempfile
@@ -12,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CASKS = ROOT / "Casks"
 TEMPLATE = ROOT / "scripts/adby.rb.in"
 REPO = "caikaidev/Adby"
-RELEASES = f"https://api.github.com/repos/{REPO}/releases?per_page=100"
+RELEASES = f"repos/{REPO}/releases?per_page=100"
 VERSION = r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}"
 
 
@@ -93,8 +95,18 @@ def sync(release, cask, *, dev=False):
     return f"Prepared Adby {version}"
 
 
+def fetch_releases():
+    # Shared runner IPs often exhaust GitHub's anonymous API limit. Only
+    # release metadata needs the authenticated CLI. Assets use public URLs.
+    if os.getenv("GH_TOKEN"):
+        return json.loads(subprocess.check_output(
+            ["gh", "api", "--hostname", "github.com", RELEASES], timeout=45
+        ))
+    with urllib.request.urlopen("https://api.github.com/" + RELEASES, timeout=30) as response:
+        return json.load(response)
+
+
 if __name__ == "__main__":
-    with urllib.request.urlopen(RELEASES, timeout=30) as response:
-        releases = json.load(response)
+    releases = fetch_releases()
     for dev, filename in [(False, "adby.rb"), (True, "adby@dev.rb")]:
         print(filename, sync(latest(releases, dev=dev), CASKS / filename, dev=dev))

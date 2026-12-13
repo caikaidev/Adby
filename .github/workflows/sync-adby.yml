@@ -29,7 +29,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m unittest discover -s scripts
-          python3 scripts/sync_adby.py
+          GH_TOKEN="${{ github.token }}" python3 scripts/sync_adby.py
           for cask in Casks/adby.rb Casks/adby@dev.rb; do
             if [[ -f "$cask" ]]; then
               ruby -c "$cask"
