@@ -13,13 +13,13 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - run: swift --version && swift build --disable-automatic-resolution
       - run: swift test --disable-automatic-resolution
       - run: ./package.sh 2.0.0
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: Adby-workbench-macOS
           path: dist/*.zip

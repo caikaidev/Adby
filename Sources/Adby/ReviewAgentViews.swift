@@ -113,7 +113,7 @@ struct ReviewAgentPreviewSheet: View {
                 Button(L("Cancel")) { onCancel() }
                     .keyboardShortcut(.cancelAction)
                 Spacer()
-                Button(runTapCheck || verifyAnnotations ? L("Send & Verify") : L("Send to Composer")) {
+                Button((runTapCheck && resolvedTapCheckCommand != nil) || verifyAnnotations ? L("Send & Verify") : L("Send to Composer")) {
                     if let selectedChoice {
                         onSend(selectedChoice, ReviewAgentSendOptions(
                             tapCheck: runTapCheck && resolvedTapCheckCommand != nil,
@@ -242,6 +242,9 @@ struct ReviewAgentPreviewSheet: View {
         }
         if model.isPrompting {
             return L("Agent is running another task; the review is placed in the composer and can be sent when it finishes.")
+        }
+        if (runTapCheck && resolvedTapCheckCommand != nil) || verifyAnnotations {
+            return L("Send & Verify sends the review immediately and starts verification after the fix.")
         }
         return L("The review is placed in the composer; press ⌘↩ there to send it.")
     }

@@ -1220,8 +1220,8 @@ final class ACPConnectionModel: ObservableObject {
             } catch {
                 guard let self, self.promptGeneration == generation else { return }
                 self.lastPromptStopReason = nil
-                self.finishPrompt(stopReason: "error")
                 self.present(error, operation: .sendingPrompt, canRetry: true)
+                self.finishPrompt(stopReason: "error")
             }
         }
     }
@@ -1233,12 +1233,12 @@ final class ACPConnectionModel: ObservableObject {
         flushThought()
         isPrompting = false
         activePromptUserText = nil
-        completedPromptCount += 1
         // Stamp the outcome on the turn's user row so the derived turn keeps
         // its terminal state even after the error banner is dismissed.
         if let index = transcript.lastIndex(where: { $0.kind == .user }) {
             transcript[index].turnStopReason = stopReason
         }
+        completedPromptCount += 1
     }
 
     /// Sends an app-authored prompt without touching the user's composer.

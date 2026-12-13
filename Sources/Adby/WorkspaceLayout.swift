@@ -88,7 +88,7 @@ final class WorkspacePreferences: ObservableObject {
         loading = false
     }
 
-    /// Changes and the mirror take turns in the right-hand region. Choosing
+    /// The mirror has its own column outside the review area. Choosing
     /// Changes keeps the terminal and puts the diff beside it; a window too
     /// narrow for split falls back to the exclusive diff (`lastExclusive`).
     /// An exclusive view restored from an older build normalizes on the next click.

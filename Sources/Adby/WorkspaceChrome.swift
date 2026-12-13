@@ -138,7 +138,7 @@ struct WorkspaceViewBar: View {
                 if terminals.shellFreeContext == nil { terminals.showPane(.shell(terminals.selectedID)) }
                 else if terminals.canAdd { onNewTerminal() }
             } else if layout.mode == .terminal { layout.showChanges() } else { layout.mode = .terminal }
-            terminal.focus()
+            if case .shell = terminals.arrangement.focus { terminal.focus() }
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: systemImage).font(.system(size: 10))
@@ -202,7 +202,7 @@ struct WorkspaceViewBar: View {
         let active = layout.mode != .terminal
         return Button {
             if active { layout.mode = .terminal } else { layout.showChanges() }
-            terminal.focus()
+            if case .shell = terminals.arrangement.focus { terminal.focus() }
         } label: {
             Image(systemName: "arrow.triangle.branch")
                 .font(.system(size: 12))

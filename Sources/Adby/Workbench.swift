@@ -3,6 +3,7 @@ import SwiftUI
 import AppKit
 import AdbyCore
 
+@MainActor
 enum WorkspaceMetadata {
     static func setName(_ name: String, for path: String) {
         var names = UserDefaults.standard.dictionary(forKey: "adby.taskNames") as? [String: String] ?? [:]

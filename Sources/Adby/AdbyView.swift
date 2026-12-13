@@ -34,7 +34,7 @@ struct AdbyView: View {
 
     /// The language id sits on the content, inside a stable container, so
     /// switching languages rebuilds the strings without re-running onAppear.
-    var body: some View {
+    private var sheets: some View {
         ZStack { content.id(language.language) }
         .sheet(item: $model.lastScreenshot) { shot in
             ScreenshotPreview(shot: shot, model: model)
@@ -85,6 +85,10 @@ struct AdbyView: View {
         )) {
             if let session = changes.hookReview { HookReviewSheet(session: session) }
         }
+    }
+
+    private var projectBindings: some View {
+        sheets
         .onChange(of: model.projectPath) {
             imageImportRequest = nil
             layout.load(projectPath: model.projectPath)
@@ -119,6 +123,10 @@ struct AdbyView: View {
             configureChanges()
             configureSearch()
         }
+    }
+
+    var body: some View {
+        projectBindings
         .onChange(of: sourceRoots) {
             configureChanges()
             configureSearch()
@@ -134,11 +142,12 @@ struct AdbyView: View {
             if layout.mode != .changes { focusShell() }
         }
         .onChange(of: terminals.activeContext?.path) {
+            layout.load(projectPath: terminals.activeContext?.path ?? model.projectPath)
             configureChanges()
             configureSearch()
         }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
-            if layout.mode != .changes { terminal.refreshCurrentDirectory() }
+            if terminals.shellFreeContext == nil && layout.mode != .changes { terminal.refreshCurrentDirectory() }
         }
         .onChange(of: panels.logcatVisible) { if !panels.logcatVisible { focusShell() } }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -148,12 +157,6 @@ struct AdbyView: View {
         .onChange(of: appearance) { Theme.applyAppearance($0) }
         .onChange(of: model.runningActionID) { id in
             if id != nil { drawerExpanded = true }
-        }
-        .onChange(of: model.hasTaskFeedback) {
-            if !model.hasTaskFeedback {
-                drawerExpanded = false
-                focusShell()
-            }
         }
     }
 

@@ -208,7 +208,7 @@ final class ReviewAgentLoopCoordinator: ObservableObject {
     /// whatever the toolbar currently shows; the manual button runs on the
     /// active device. Here a missing device is only a status, because the
     /// automatic path runs without a user gesture.
-    func runVerification(checkout: String? = nil) {
+    func runVerification(checkout: String? = nil, annotationIDs: Set<String>? = nil) {
         guard !isVerifying else { return }
         guard let model else { return }
         let serial = model.deviceSerial(for: checkout)
@@ -241,7 +241,7 @@ final class ReviewAgentLoopCoordinator: ObservableObject {
             let density = model.inspector.density
             let session = model.inspector.review
             let outcomes = session.pages.flatMap { page in
-                page.annotations.map {
+                page.annotations.filter { annotationIDs?.contains($0.id) ?? true }.map {
                     ReviewVerification.verify($0, in: nodes, density: density,
                                               boundsKind: model.inspector.boundsKind,
                                               pageChanged: model.inspector.captureStability == .changed)
@@ -268,15 +268,25 @@ final class ReviewAgentLoopCoordinator: ObservableObject {
             model?.inspector.status = status
             // The agent went away between the fix and the automated prompt:
             // fall through to the end of the loop, as the view-based loop did.
-            guard conversation.sendAutomatedPrompt(prompt) else {
+            let request = prompt + (pending?.outboxFolder.map {
+                "\nReview: " + URL(fileURLWithPath: $0).appendingPathComponent("review.md").path
+            } ?? "")
+            guard conversation.sendAutomatedPrompt(request) else {
                 apply(fallback, conversation: conversation)
                 return
             }
         case .ended(let status, let verify), .endedWithoutResult(let status, let verify):
             let checkout = pending?.checkoutPath
+            let ids = pending?.annotationIDs
             pending = nil
             model?.inspector.status = status
-            if verify { runVerification(checkout: checkout) }
+            if verify, let model {
+                guard model.selectedSerial == model.deviceSerial(for: checkout) else {
+                    model.inspector.status = L("Device changed. Return to the review workspace and re-check manually.")
+                    return
+                }
+                runVerification(checkout: checkout, annotationIDs: ids)
+            }
         }
     }
 }

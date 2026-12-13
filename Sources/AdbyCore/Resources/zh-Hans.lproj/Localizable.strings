@@ -1282,3 +1282,7 @@
 "Waiting for report…" = "等待报告…";
 "What should be verified? Defaults to local changes." = "要验证什么？默认检查本地变更。";
 "Workspaces" = "工作区";
+"Device changed. Return to the review workspace and re-check manually." = "设备已切换。请返回走查工作区后手动复查。";
+"Finish the pending review, Agent task or draft before sending for verification." = "请先完成待处理的走查、Agent 任务或草稿，再发送并验证。";
+"Review sent. Waiting for the Agent to finish…" = "走查已发送，正在等待 Agent 完成…";
+"Send & Verify sends the review immediately and starts verification after the fix." = "“发送并验证”会立即发送走查内容，并在修复后开始验证。";

@@ -502,6 +502,19 @@ struct ReviewTab: View {
             }
         }
         // The agent may have been replaced since the preview was built.
+        let verify = options.tapCheck || options.verifyAnnotations
+        let marker = UUID().uuidString
+        if verify {
+            guard reviewLoop.pending == nil, !reviewLoop.isVerifying, !model.isPrompting,
+                  model.promptText.isEmpty, model.attachments.isEmpty else {
+                inspector.status = L("Finish the pending review, Agent task or draft before sending for verification.")
+                return
+            }
+            guard !options.tapCheck || model.advertisedCommand(prefix: "tap-check") != nil else {
+                inspector.status = L("Connect an Agent with /tap-check for this device.")
+                return
+            }
+        }
         let images = model.supportsImages ? package.prompt.images : []
         var text = ReviewAgentPrompt.composerText(package.prompt)
         let reviewWorkspace = WorkspaceDirectoryResolver.canonical(package.review.project) ?? package.review.project
@@ -528,6 +541,7 @@ struct ReviewTab: View {
                 + "(schemaVersion 1: verdict, gates[{name,state}], redReproduction, "
                 + "feedbackZip, evidence, summary, timestamp) into the same folder as review.md."
         }
+        if verify { text += "\n\nAdby review ID: \(marker)" }
         let attachments = images.map {
             ACPConnectionModel.Attachment(name: $0.name, kind: .image(data: $0.png, mimeType: "image/png"))
         } + [
@@ -538,6 +552,7 @@ struct ReviewTab: View {
             presentAgentConnectionFailure(model)
             return
         }
+        agentSessions.select(directory.path)
         openWindow(id: ACPConnectionView.windowID)
         if !model.permissionPrompts.isEmpty {
             inspector.status = L("The agent is waiting for your approval; the design review is in the composer and can be sent after you answer the permission card.")
@@ -552,15 +567,17 @@ struct ReviewTab: View {
         }
         // Follow-up sends preselect this checkout while the review keeps coming back to it.
         Task { @MainActor in _ = await inspector.rememberFixCheckout(directory.path) }
-        if options.tapCheck || options.verifyAnnotations {
+        if verify && outcome.attachmentsSkipped == 0 && model.canSend {
             reviewLoop.stageReviewVerification(
-                marker: String(text.suffix(300)),
+                marker: marker,
                 tapCheckCommand: options.tapCheck
                     ? model.advertisedCommand(prefix: "tap-check")?.name : nil,
                 verifyAnnotations: options.verifyAnnotations,
                 annotationIDs: Set(package.review.pages.flatMap { $0.annotations.map(\.id) }),
                 outboxFolder: package.folder.path,
                 checkoutPath: directory.path)
+            model.sendPrompt()
+            inspector.status = L("Review sent. Waiting for the Agent to finish…")
         }
     }
 

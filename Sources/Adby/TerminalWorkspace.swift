@@ -128,7 +128,9 @@ final class TerminalWorkspace: ObservableObject {
     }
 
     func activateWorkspace(_ context: CheckoutContext) {
-        if let id = recent[context.path], let existing = sessions.first(where: { $0.id == id && $0.context.path == context.path }) {
+        let last = recent[context.path]
+        if let existing = sessions.first(where: { $0.id == last && $0.context.path == context.path })
+            ?? sessions.first(where: { $0.context.path == context.path }) {
             let previous = layouts[context.path]
             select(existing.id)
             if let previous { arrangement = previous }
@@ -136,7 +138,8 @@ final class TerminalWorkspace: ObservableObject {
             active.resignFocus()
             shellFreeContext = context
         }
-        if case .shell = arrangement.focus {} else { active.resignFocus() }
+        if case .shell = arrangement.focus { return }
+        active.resignFocus()
     }
 
     func showPane(_ leaf: WorkspaceLeaf, split: Bool? = nil) {
@@ -183,7 +186,11 @@ final class TerminalWorkspace: ObservableObject {
             return
         }
         let previousPath = primaryContext?.path
-        if previousPath != path { shellFreeContext = nil; layouts.removeAll(); recent.removeAll() }
+        if previousPath != path {
+            shellFreeContext = nil
+            layouts.removeAll()
+            recent.removeAll()
+        }
         let context = CheckoutContext(path: path, kind: .primary, branch: nil, head: nil,
                                       managed: false)
         primaryContext = context
