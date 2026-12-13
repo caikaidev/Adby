@@ -1,0 +1,56 @@
+name: Validate Adby before tap publication
+on:
+  push:
+    branches: [codex/validate-adby-dev]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build app and XCTest binaries
+        run: swift build --build-tests --disable-automatic-resolution
+      - name: Run isolated suites
+        run: python3 scripts/test-macos.py
+  brew:
+    runs-on: macos-26
+    timeout-minutes: 8
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_ANALYTICS: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 0722eae9c97f793a8e95e11fa3f7bafbc2b44c73
+          persist-credentials: false
+      - name: Check release and sync
+        run: |
+          python3 -m unittest discover -s scripts
+          python3 scripts/sync_adby.py
+          git diff --exit-code
+      - name: Install from a temporary local tap
+        run: |
+          set -euo pipefail
+          brew tap caikaidev/tap "file://$GITHUB_WORKSPACE"
+          if brew command trust >/dev/null 2>&1; then
+            brew trust --cask caikaidev/tap/adby@dev
+          fi
+          brew install --cask caikaidev/tap/adby@dev
+      - name: Check signature, bundle version, CLI and resource
+        timeout-minutes: 1
+        run: |
+          set -euo pipefail
+          app=/Applications/Adby.app
+          codesign --verify --deep --strict "$app"
+          test "$(plutil -extract AdbyReleaseVersion raw "$app/Contents/Info.plist")" = 0.0.1-dev.1
+          test -s "$app/Contents/Resources/Adby_Adby.bundle/scrcpy/scrcpy-server"
+          adby --version | grep -F 'adby drive protocol'
+      - name: Verify uninstall
+        run: |
+          brew uninstall --cask caikaidev/tap/adby@dev
+          test ! -e /Applications/Adby.app
+          ! command -v adby
