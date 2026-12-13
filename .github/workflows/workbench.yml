@@ -11,7 +11,7 @@ concurrency:
 jobs:
   verify:
     runs-on: macos-26
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
         with:
@@ -19,9 +19,50 @@ jobs:
       - run: swift --version && swift build --disable-automatic-resolution
       - run: swift test --disable-automatic-resolution --filter 'AdbyCoreTests|AdbyAgentKitTests|TerminalWorkspaceTests'
         timeout-minutes: 5
-      - if: always() && !cancelled()
-        run: swift test --skip-build --filter AdbyUITests --skip TerminalWorkspaceTests
-        timeout-minutes: 6
+      # Keep suites that share AppKit's application and window state in
+      # separate test processes. A blocked suite must not mask the others.
+      - name: UI suites A
+        if: always() && !cancelled()
+        env:
+          NSUnbufferedIO: "YES"
+        run: swift test --skip-build --filter 'AdbyUITests\.[A]' --skip TerminalWorkspaceTests
+        timeout-minutes: 3
+      - name: UI suites B
+        if: always() && !cancelled()
+        env:
+          NSUnbufferedIO: "YES"
+        run: swift test --skip-build --filter 'AdbyUITests\.[B]' --skip TerminalWorkspaceTests
+        timeout-minutes: 3
+      - name: UI suites C-D
+        if: always() && !cancelled()
+        env:
+          NSUnbufferedIO: "YES"
+        run: swift test --skip-build --filter 'AdbyUITests\.[C-D]' --skip TerminalWorkspaceTests
+        timeout-minutes: 3
+      - name: UI suites E-H
+        if: always() && !cancelled()
+        env:
+          NSUnbufferedIO: "YES"
+        run: swift test --skip-build --filter 'AdbyUITests\.[E-H]' --skip TerminalWorkspaceTests
+        timeout-minutes: 3
+      - name: UI suites I-Q
+        if: always() && !cancelled()
+        env:
+          NSUnbufferedIO: "YES"
+        run: swift test --skip-build --filter 'AdbyUITests\.[I-Q]' --skip TerminalWorkspaceTests
+        timeout-minutes: 3
+      - name: UI suites R
+        if: always() && !cancelled()
+        env:
+          NSUnbufferedIO: "YES"
+        run: swift test --skip-build --filter 'AdbyUITests\.[R]' --skip TerminalWorkspaceTests
+        timeout-minutes: 3
+      - name: UI suites S-Z
+        if: always() && !cancelled()
+        env:
+          NSUnbufferedIO: "YES"
+        run: swift test --skip-build --filter 'AdbyUITests\.[S-Z]' --skip TerminalWorkspaceTests
+        timeout-minutes: 3
   package:
     runs-on: macos-26
     timeout-minutes: 15
