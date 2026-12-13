@@ -1,10 +1,20 @@
 # Adby 2.0 工作台体验验收
 
-本分支面向 macOS 14 及以上版本。建议直接在 Mac 上本地构建，推送分支不会启动 GitHub Actions。已提供的 Apple 芯片验收包是在 macOS 26 上打包的。验收包采用本地临时签名，未做 Apple 公证。源码构建使用 Xcode 26 或配套命令行工具，Intel Mac 也可尝试在本机编译。
+本分支面向 macOS 14 及以上版本。建议直接在 Mac 上本地构建。已提供的 Apple 芯片验收包是在 macOS 26 上打包的。验收包采用本地临时签名，未做 Apple 公证。源码构建使用 Xcode 26 或配套命令行工具，Intel Mac 也可尝试在本机编译。
+
+## Codemagic 构建
+
+仓库根目录的 [codemagic.yaml](../codemagic.yaml) 使用 Mac mini M2 和 Xcode 26.6。GitHub Actions 仅保留手动入口，不会和 Codemagic 同时自动运行。
+
+1. 在 Codemagic 中连接 GitHub，授权访问 caikaidev/Adby，将项目配置为使用 codemagic.yaml。在项目设置的 Webhooks 中检查 GitHub 连接，缺失时点击 Create webhook，避免重复创建。
+2. 针对 main 的非草稿 PR 创建或更新后，macos-pr 仅执行 Debug 编译，上限 10 分钟。新提交会取消过时的构建。普通 push 无触发器。草稿条件在拉取源码后判断，仍可能有少量准备开销。PR 源分支必须包含配置文件。
+3. 需要验收包时，在 Start new build 中选择包含配置的分支和 macos-package，手动启动。上限 20 分钟，产物为 adby-2.0.0-macos-arm64.zip。不会自动发布版本。
+
+PR 不跑测试。完整测试可在本地执行 swift test。Codemagic 使用该服务自己的构建额度。
 
 ## 启动
 
-下载 Actions 里对应提交的 Adby-workbench-macOS 构建产物，解开外层压缩包，再解开内层的应用压缩包。或者在独立目录中运行以下命令。首次构建要能下载 SwiftTerm。
+下载 Codemagic 的验收 ZIP 并解压。早期 GitHub Actions 验收包有两层 ZIP，需要分别解压。也可在独立目录中运行以下命令。首次构建要能下载 SwiftTerm。
 
     git clone --single-branch --branch codex/adby-2-workbench https://github.com/caikaidev/Adby.git Adby-workbench
     cd Adby-workbench

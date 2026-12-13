@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=https://codemagic.io/codemagic-schema.json
+workflows:
+  macos-pr:
+    name: Adby PR compile
+    instance_type: mac_mini_m2
+    max_build_duration: 10
+    environment:
+      xcode: "26.6"
+    triggering:
+      events:
+        - pull_request
+      branch_patterns:
+        - pattern: main
+          include: true
+          source: false
+      cancel_previous_builds: true
+    when:
+      condition: not event.pull_request.draft
+    scripts:
+      - name: Compile Adby in Debug mode
+        script: swift build --configuration debug --product Adby --disable-automatic-resolution
+
+  # No webhook events. Start this workflow explicitly for a tester build.
+  macos-package:
+    name: Adby macOS acceptance package
+    instance_type: mac_mini_m2
+    max_build_duration: 20
+    environment:
+      xcode: "26.6"
+    scripts:
+      - name: Create the ad-hoc signed app
+        script: ./package.sh 2.0.0
+      - name: Check the archived app and bundled mirror server
+        script: |
+          set -euo pipefail
+          check_dir="$(mktemp -d)"
+          ditto -x -k dist/adby-2.0.0-macos-arm64.zip "$check_dir"
+          app="$check_dir/Adby.app"
+          codesign --verify --deep --strict "$app"
+          lipo "$app/Contents/MacOS/Adby" -verify_arch arm64
+          server="$(find "$app/Contents/Resources" -path '*/scrcpy/scrcpy-server' -type f -print)"
+          cmp "$server" Sources/Adby/Resources/scrcpy/scrcpy-server
+          shasum -a 256 dist/*.zip
+    artifacts:
+      - dist/adby-2.0.0-macos-arm64.zip
