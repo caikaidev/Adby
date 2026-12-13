@@ -16,7 +16,9 @@ enum Diagnostics {
             DiagnosticLog.shared.flush()
         }
         let info = ProcessInfo.processInfo
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev (SwiftPM)"
+        let version = Bundle.main.infoDictionary?["AdbyReleaseVersion"] as? String
+            ?? Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+            ?? "dev (SwiftPM)"
         #if arch(arm64)
         let arch = "arm64"
         #else

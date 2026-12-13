@@ -4,12 +4,22 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 if [[ "${1:-}" == "--help" ]]; then
-    printf 'Usage: ./package.sh [version] [output-directory]\nDefaults: version 0.5.0, output ./dist. Builds the current Mac architecture.\nExisting output files are never overwritten.\n'
+    printf 'Usage: ./package.sh [version] [output-directory]\nDefaults: version from VERSION, output ./dist. Builds the current Mac architecture.\nExisting output files are never overwritten.\n'
     exit 0
 fi
 [[ $# -le 2 ]] || { echo "Too many arguments; use --help." >&2; exit 1; }
-VERSION="${1:-0.5.0}"
-[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Version must be X.Y.Z." >&2; exit 1; }
+VERSION="${1:-$(cat VERSION)}"
+[[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-dev\.[1-9][0-9]*)?$ ]] || {
+    echo "Version must be X.Y.Z or X.Y.Z-dev.N." >&2
+    exit 1
+}
+SHORT_VERSION="${VERSION%%-*}"
+BUILD_VERSION="$SHORT_VERSION"
+if [[ "$VERSION" == *-dev.* ]]; then
+    sequence="${VERSION##*.}"
+    [[ "$sequence" -le 255 ]] || { echo "Development build number must be 1–255." >&2; exit 1; }
+    BUILD_VERSION="${SHORT_VERSION}d$sequence"
+fi
 [[ "$(uname -s)" == Darwin ]] || { echo "macOS is required." >&2; exit 1; }
 OUTPUT="${2:-$PWD/dist}"
 mkdir -p "$OUTPUT"
@@ -60,8 +70,9 @@ cat > "$BUNDLE/Contents/Info.plist" <<PLIST
 <key>CFBundleName</key><string>$NAME</string>
 <key>CFBundleDisplayName</key><string>Adby</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>$VERSION</string>
-<key>CFBundleVersion</key><string>$VERSION</string>
+<key>CFBundleShortVersionString</key><string>$SHORT_VERSION</string>
+<key>CFBundleVersion</key><string>$BUILD_VERSION</string>
+<key>AdbyReleaseVersion</key><string>$VERSION</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string></array>
 <key>LSMinimumSystemVersion</key><string>14.0</string>

@@ -6,7 +6,7 @@ Lightweight Android Debugging Companion for macOS
 
 一个轻量的 macOS 桌面工具，用于 Android 手动验证和 AI agent 辅助开发。设备选择、可操作的实时投屏、内嵌终端、Logcat、项目自己的编译脚本和页面检查都在一个窗口里，不用打开 Android Studio。
 
-## 2.0 工作台验收版
+## 工作台开发版 [v0.0.1-dev.1](https://github.com/caikaidev/Adby/releases/tag/v0.0.1-dev.1)
 
 [启动和验收清单](docs/workbench-acceptance.zh-CN.md) · ⇧⌘P 命令面板 · ⇧⌘N 新建任务 · ⇧⌘A 内嵌 Agent · ⌘D / ⇧⌘D 分屏。工作区支持提交历史、文件预览、设备镜像和 TapHound 验证。
 
@@ -55,7 +55,7 @@ adby --version
 open "$(brew --prefix caikaidev/adby/adby-dev)/libexec/Adby.app"
 ```
 
-若 Homebrew 提示需要信任配方，检查配方后执行 `brew trust --formula caikaidev/adby/adby-dev`，再重试安装。预编译 Cask 待验收通过后发布。[更新、卸载及发布说明](docs/homebrew.zh-CN.md)。
+若 Homebrew 提示需要信任配方，检查配方后执行 `brew trust --formula caikaidev/adby/adby-dev`，再重试安装。Apple 芯片 Mac 也可以从 Release 页面下载预编译 ZIP。[更新、卸载及发布说明](docs/homebrew.zh-CN.md)。
 
 ## 运行
 
@@ -72,12 +72,12 @@ open "$(brew --prefix caikaidev/adby/adby-dev)/libexec/Adby.app"
 ```bash
 ./package.sh
 # 可选：指定版本和新的输出目录
-./package.sh 0.5.0 ./dist-local
+./package.sh "$(cat VERSION)" ./dist-local
 ```
 
 生成 `dist/Adby.app` 和 ZIP，支持当前构建机器的 CPU 架构。
 可以双击启动或拖入“应用程序”。脚本不覆盖已有产物，再次打包请指定新的输出目录。
-默认版本为 `0.5.0`。
+默认版本从 `VERSION` 读取。
 
 打包需要 Swift 工具链，**不需要安装或捆绑 adb**。会包含 SwiftPM 资源：中文翻译，以及 `scrcpy-server` 4.1（附 Apache-2.0 LICENSE 和 NOTICE），Adby 会把它推送到设备上用于镜像。
 运行时缺少 adb 会在状态栏提示安装。

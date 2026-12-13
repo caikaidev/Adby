@@ -89,21 +89,13 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - run: ./package.sh 2.0.0
+      - run: echo "VERSION=$(cat VERSION)" >> "$GITHUB_ENV"
+      - run: ./package.sh
       - name: Verify the archived app and embedded mirror server
-        run: |
-          set -euo pipefail
-          ditto -x -k dist/adby-2.0.0-macos-arm64.zip "$RUNNER_TEMP/check"
-          app="$RUNNER_TEMP/check/Adby.app"
-          codesign --verify --deep --strict "$app"
-          lipo "$app/Contents/MacOS/Adby" -verify_arch arm64
-          server="$(find "$app/Contents/Resources" -path '*/scrcpy/scrcpy-server' -type f -print)"
-          test -n "$server"
-          cmp "$server" Sources/Adby/Resources/scrcpy/scrcpy-server
-          shasum -a 256 "$server" dist/*.zip
+        run: ./scripts/verify-package.sh "$VERSION"
       - name: Prepare the Homebrew cask without publishing
         run: |
-          ./scripts/homebrew-cask.sh dist/adby-2.0.0-macos-arm64.zip > dist/adby.rb
+          ./scripts/homebrew-cask.sh "dist/adby-$VERSION-macos-arm64.zip" > dist/adby.rb
           ruby -c dist/adby.rb
       - uses: actions/upload-artifact@v6
         with:

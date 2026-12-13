@@ -2,9 +2,12 @@
 
 All notable changes to this project are listed here. Versions before 1.0 may change the configuration format.
 
-## [Unreleased]
+## [0.0.1-dev.1]
+
+The workbench starts a new version series. Earlier changelog entries below refer to the original companion app.
 
 ### Added
+- Tagged dev builds publish GitHub prereleases with SHA-256 checksums. Stable tags prepare a draft for approval.
 - Homebrew source installation for the workbench preview and a checksum-pinned cask generator for Apple Silicon releases. GitHub Actions compiles non-draft PRs and keeps tests and packaging manual.
 - Checkout sidebar, task creation, command palette and recursive shell, Agent, history, verification and source panes.
 - Read-only Git history with parent selection, arbitrary commit comparison and worktree creation from a revision.

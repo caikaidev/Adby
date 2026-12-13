@@ -1,0 +1,46 @@
+name: Prepare Adby release
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+-dev.[0-9]+']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: adby-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.repository == 'caikaidev/Adby' && github.event.created && !github.event.deleted
+    runs-on: macos-26
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Require the tag to match VERSION
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" == "v$(cat VERSION)" ]]
+          echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      - name: Build and verify Apple Silicon package
+        run: |
+          set -euo pipefail
+          ./package.sh "$VERSION"
+          ./scripts/verify-package.sh "$VERSION"
+          ./scripts/homebrew-cask.sh "dist/adby-$VERSION-macos-arm64.zip" > "$RUNNER_TEMP/adby.rb"
+          ruby -c "$RUNNER_TEMP/adby.rb"
+      - name: Publish dev prereleases or stage stable releases for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          archive="dist/adby-$VERSION-macos-arm64.zip"
+          flags=(--draft)
+          if [[ "$VERSION" == *-dev.* ]]; then flags=(--prerelease --latest=false); fi
+          gh release create "$GITHUB_REF_NAME" "$archive" "$archive.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag "${flags[@]}" \
+            --title "Adby $GITHUB_REF_NAME" --notes-file docs/release-notes.md

@@ -1,6 +1,6 @@
 # Adby
 
-**2.0 workbench preview** · [Acceptance guide in Chinese](docs/workbench-acceptance.zh-CN.md). Press ⇧⌘P for actions, ⇧⌘N for a task, ⇧⌘A for the embedded agent, and ⌘D or ⇧⌘D to split the active pane.
+**[v0.0.1-dev.1](https://github.com/caikaidev/Adby/releases/tag/v0.0.1-dev.1) · Apple Silicon preview** · [Acceptance guide in Chinese](docs/workbench-acceptance.zh-CN.md). Press ⇧⌘P for actions, ⇧⌘N for a task, ⇧⌘A for the embedded agent, and ⌘D or ⇧⌘D to split the active pane.
 
 Lightweight Android Debugging Companion for macOS
 
@@ -53,7 +53,7 @@ adby --version
 open "$(brew --prefix caikaidev/adby/adby-dev)/libexec/Adby.app"
 ```
 
-If Homebrew requests trust, review the formula and run `brew trust --formula caikaidev/adby/adby-dev`, then retry the install. The prebuilt cask is pending acceptance. [Update, uninstall and release instructions (Chinese)](docs/homebrew.zh-CN.md).
+If Homebrew requests trust, review the formula and run `brew trust --formula caikaidev/adby/adby-dev`, then retry the install. See the release page for the prebuilt ZIP. [Update, uninstall and release instructions (Chinese)](docs/homebrew.zh-CN.md).
 
 ## Run
 
@@ -70,12 +70,12 @@ Open the source folder in a terminal and run:
 ```bash
 ./package.sh
 # Optional version and a new output directory:
-./package.sh 0.5.0 ./dist-local
+./package.sh "$(cat VERSION)" ./dist-local
 ```
 
 Creates `dist/Adby.app` and a ZIP for the build machine's architecture.
 Double-click the app or drag it into Applications. Existing output is never overwritten;
-choose a new output directory for another build. The default version is `0.5.0`.
+choose a new output directory for another build. The default version comes from `VERSION`.
 
 Packaging requires the Swift toolchain, but **does not require or bundle adb**.
 SwiftPM resources are included: Chinese translations and `scrcpy-server` 4.1 (with its

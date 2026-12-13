@@ -13,25 +13,17 @@ HOMEBREW_NO_AUTO_UPDATE=1 brew upgrade --fetch-HEAD caikaidev/adby/adby-dev
 
 卸载验收版用 `brew uninstall --formula caikaidev/adby/adby-dev`。如果不再使用此 tap，可执行 `brew untap caikaidev/adby`。卸载会保留用户偏好和会话。
 
-## 预编译版发布清单
+## 独立 Tap 和预编译版
 
-以下步骤供维护者在验收通过后使用。目前没有发布预编译 Cask。第一版面向 Apple 芯片、macOS 14 及以上。
+计划使用 `caikaidev/homebrew-tap` 分发。以该仓库 main 分支中实际存在的配方为准。若尚无对应配方，请下载 [GitHub Releases](https://github.com/caikaidev/Adby/releases) 的 ZIP。安装前退出并卸载同名旧版，避免多个版本占用 `adby` 命令。
 
-1. 将通过验收的代码合入默认分支。删除工作台分支前，把 `Formula/adby-dev.rb` 的源码分支和 README 的安装、更新步骤同步切换到 main。
-2. 在 Apple 芯片 Mac 上构建最终版本。Actions 生成的 ZIP 仅有临时签名，未公证。公开分发前建议使用 Developer ID 签名并完成公证。核对应用版本、签名、架构和投屏资源。
-3. 用最终 ZIP 生成 Cask。下面以 2.0.0 为例。若重新签名、公证或重新压缩，需用新 ZIP 重新生成校验值。使用包含 `Adby.app` 的 ZIP，别上传 Actions 下载的外层压缩包。
+- `Casks/adby@dev.rb` 对应 `brew install --cask caikaidev/tap/adby@dev`。
+- `Casks/adby.rb` 对应 `brew install --cask caikaidev/tap/adby`，仅用于稳定版。
+- `Formula/adby-dev.rb` 对应 `brew install --HEAD --formula caikaidev/tap/adby-dev`，会编译工作台分支的最新源码。
 
-```bash
-./scripts/homebrew-cask.sh dist/adby-2.0.0-macos-arm64.zip > dist/adby.rb
-ruby -c dist/adby.rb
-```
+## 维护者发布流程
 
-4. 在 GitHub Release `v2.0.0` 上传同一份 `adby-2.0.0-macos-arm64.zip`。确认公开下载地址可用，下载文件的 `shasum -a 256` 与生成的配方一致。然后将 `dist/adby.rb` 作为 `Casks/adby.rb` 提交到默认分支。
-5. 在干净的 Mac 上验证安装。若之前安装过验收版，先退出并卸载，避免两个版本同时提供 `adby` 命令。已有 tap 需先切回 main 并更新。若提示信任，审阅后执行 `brew trust --cask caikaidev/adby/adby`。
-
-```bash
-brew tap caikaidev/adby https://github.com/caikaidev/Adby.git
-brew install --cask caikaidev/adby/adby
-adby --version
-open -a Adby
-```
+1. 将 `VERSION` 更新为 `X.Y.Z-dev.N` 或 `X.Y.Z`。开发版序号从 1 到 255。在目标提交上完成验收，再推送对应的 `v` 前缀标签。普通提交和 PR 不会发布。
+2. [发布工作流](../.github/workflows/release.yml)在 macOS 上确认标签与版本文件匹配，编译 Apple 芯片包，解压检查临时签名、架构、版本、CLI 和投屏资源，生成 ZIP 和 SHA-256 校验文件。
+3. **开发版标签会自动公开为 Pre-release**，不会设为 Latest。稳定版标签只创建草稿。当前包未做 Apple 公证。公开稳定版前建议改用 Developer ID 签名并公证，再重新生成 ZIP 和同名 .sha256 文件，审核后手动发布。
+4. Tap 的同步工作流每小时检查一次公开版本。也可以手动执行，默认仅预览。安装包一经发布请勿替换，有改动则递增版本号。若仓库长期无活动，GitHub 可能暂停定时工作流，可在 Actions 中重新启用。

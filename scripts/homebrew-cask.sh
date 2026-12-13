@@ -7,18 +7,20 @@ if [[ $# -ne 1 || ! -f "$1" ]]; then
     exit 2
 fi
 archive="$1"
-if [[ ! "$(basename "$archive")" =~ ^adby-([0-9]+\.[0-9]+\.[0-9]+)-macos-arm64\.zip$ ]]; then
+if [[ ! "$(basename "$archive")" =~ ^adby-([0-9]+\.[0-9]+\.[0-9]+(-dev\.[1-9][0-9]*)?)-macos-arm64\.zip$ ]]; then
     echo "Expected adby-X.Y.Z-macos-arm64.zip" >&2
     exit 2
 fi
 version="${BASH_REMATCH[1]}"
+token=adby
+if [[ "$version" == *-dev.* ]]; then token=adby@dev; fi
 unzip -tq "$archive" >/dev/null
 unzip -Z1 "$archive" | grep -Fx 'Adby.app/Contents/MacOS/Adby' >/dev/null
 checksum="$(shasum -a 256 < "$archive" | awk '{print $1}')"
 [[ "$checksum" =~ ^[0-9a-f]{64}$ ]]
 
 cat <<RUBY
-cask "adby" do
+cask "$token" do
   version "$version"
   sha256 "$checksum"
 
