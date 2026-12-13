@@ -1,8 +1,12 @@
 name: Workbench macOS
 on:
-  push:
-    branches: [codex/adby-2-workbench]
   workflow_dispatch:
+    inputs:
+      package_app:
+        description: Also build and upload a macOS application
+        type: boolean
+        required: false
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -64,6 +68,7 @@ jobs:
         run: swift test --skip-build --filter 'AdbyUITests\.[S-Z]' --skip TerminalWorkspaceTests
         timeout-minutes: 3
   package:
+    if: inputs.package_app
     runs-on: macos-26
     timeout-minutes: 15
     steps:

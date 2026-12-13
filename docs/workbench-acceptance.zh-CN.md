@@ -1,6 +1,6 @@
 # Adby 2.0 工作台体验验收
 
-本分支面向 macOS 14 及以上版本。GitHub Actions 在 macOS 26 上编译、测试并打包 Apple 芯片版本。验收包采用本地临时签名，未做 Apple 公证。源码构建使用 Xcode 26 或配套命令行工具，Intel Mac 也可尝试在本机编译。
+本分支面向 macOS 14 及以上版本。建议直接在 Mac 上本地构建，推送分支不会启动 GitHub Actions。已提供的 Apple 芯片验收包是在 macOS 26 上打包的。验收包采用本地临时签名，未做 Apple 公证。源码构建使用 Xcode 26 或配套命令行工具，Intel Mac 也可尝试在本机编译。
 
 ## 启动
 
