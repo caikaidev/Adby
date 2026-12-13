@@ -84,18 +84,18 @@ jobs:
   package:
     if: github.event_name == 'workflow_dispatch' && inputs.package_app
     runs-on: macos-26
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - run: echo "VERSION=$(cat VERSION)" >> "$GITHUB_ENV"
-      - run: ./package.sh
+      - run: ./package.sh --universal
       - name: Verify the archived app and embedded mirror server
-        run: ./scripts/verify-package.sh "$VERSION"
+        run: ./scripts/verify-package.sh "$VERSION" universal
       - name: Prepare the Homebrew cask without publishing
         run: |
-          ./scripts/homebrew-cask.sh "dist/adby-$VERSION-macos-arm64.zip" > dist/adby.rb
+          ./scripts/homebrew-cask.sh "dist/adby-$VERSION-macos-universal.zip" > dist/adby.rb
           ruby -c dist/adby.rb
       - uses: actions/upload-artifact@v6
         with:

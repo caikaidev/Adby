@@ -3,12 +3,12 @@
 set -euo pipefail
 
 if [[ $# -ne 1 || ! -f "$1" ]]; then
-    echo "Usage: $0 path/to/adby-X.Y.Z-macos-arm64.zip" >&2
+    echo "Usage: $0 path/to/adby-X.Y.Z-macos-universal.zip" >&2
     exit 2
 fi
 archive="$1"
-if [[ ! "$(basename "$archive")" =~ ^adby-([0-9]+\.[0-9]+\.[0-9]+(-dev\.[1-9][0-9]*)?)-macos-arm64\.zip$ ]]; then
-    echo "Expected adby-X.Y.Z-macos-arm64.zip" >&2
+if [[ ! "$(basename "$archive")" =~ ^adby-([0-9]+\.[0-9]+\.[0-9]+(-dev\.[1-9][0-9]*)?)-macos-universal\.zip$ ]]; then
+    echo "Expected adby-X.Y.Z-macos-universal.zip" >&2
     exit 2
 fi
 version="${BASH_REMATCH[1]}"
@@ -24,12 +24,11 @@ cask "$token" do
   version "$version"
   sha256 "$checksum"
 
-  url "https://github.com/caikaidev/Adby/releases/download/v#{version}/adby-#{version}-macos-arm64.zip"
+  url "https://github.com/caikaidev/Adby/releases/download/v#{version}/adby-#{version}-macos-universal.zip"
   name "Adby"
   desc "Android development workbench with device mirroring, Logcat and agent sessions"
   homepage "https://github.com/caikaidev/Adby"
 
-  depends_on arch: :arm64
   depends_on macos: :sonoma
 
   app "Adby.app"

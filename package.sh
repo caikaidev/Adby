@@ -4,8 +4,13 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 if [[ "${1:-}" == "--help" ]]; then
-    printf 'Usage: ./package.sh [version] [output-directory]\nDefaults: version from VERSION, output ./dist. Builds the current Mac architecture.\nExisting output files are never overwritten.\n'
+    printf 'Usage: ./package.sh [--universal] [version] [output-directory]\nDefaults: version from VERSION, output ./dist. Builds the current Mac architecture by default. Use --universal for Intel and Apple Silicon.\nExisting output files are never overwritten.\n'
     exit 0
+fi
+ARCH="$(uname -m)"
+if [[ "${1:-}" == --universal ]]; then
+    ARCH=universal
+    shift
 fi
 [[ $# -le 2 ]] || { echo "Too many arguments; use --help." >&2; exit 1; }
 VERSION="${1:-$(cat VERSION)}"
@@ -26,7 +31,7 @@ mkdir -p "$OUTPUT"
 OUTPUT="$(cd "$OUTPUT" && pwd)"
 NAME=Adby
 APP="$OUTPUT/$NAME.app"
-ZIP="$OUTPUT/adby-$VERSION-macos-$(uname -m).zip"
+ZIP="$OUTPUT/adby-$VERSION-macos-$ARCH.zip"
 for path in "$APP" "$ZIP"; do
     [[ ! -e "$path" && ! -L "$path" ]] || { echo "Output exists: $path. Choose a new output directory." >&2; exit 1; }
 done
@@ -44,7 +49,20 @@ STAGING="$(mktemp -d "$OUTPUT/.package.XXXXXX")"
 trap 'rm -rf "$STAGING"' EXIT
 BUNDLE="$STAGING/$NAME.app"
 mkdir -p "$BUNDLE/Contents/MacOS" "$BUNDLE/Contents/Resources"
-cp "$BIN/$NAME" "$BUNDLE/Contents/MacOS/$NAME"
+if [[ "$ARCH" == universal ]]; then
+    case "$(uname -m)" in
+        arm64) other=x86_64 ;;
+        x86_64) other=arm64 ;;
+        *) echo "Unsupported Mac architecture" >&2; exit 1 ;;
+    esac
+    swift build "${SWIFT_ARGS[@]}" --arch "$other" --product "$NAME"
+    OTHER_BIN="$(swift build "${SWIFT_ARGS[@]}" --arch "$other" --show-bin-path)"
+    # SwiftPM resources are architecture independent. Sign only after merging.
+    lipo -create "$BIN/$NAME" "$OTHER_BIN/$NAME" -output "$BUNDLE/Contents/MacOS/$NAME"
+    lipo "$BUNDLE/Contents/MacOS/$NAME" -verify_arch arm64 x86_64
+else
+    cp "$BIN/$NAME" "$BUNDLE/Contents/MacOS/$NAME"
+fi
 cp "$ICON" "$BUNDLE/Contents/Resources/AppIcon.icns"
 
 # Localization checks Contents/Resources before SwiftPM's development fallback.
