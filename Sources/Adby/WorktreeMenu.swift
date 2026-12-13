@@ -163,7 +163,7 @@ struct WorktreeChooserPanel: View {
                     .frame(width: 22, height: 22)
             }
             .buttonStyle(.borderless)
-            .disabled(terminals.primaryContext == nil || !terminals.canAdd)
+            .disabled(terminals.primaryContext == nil)
             .help(L("New Worktree…"))
             Menu {
                 Button(L("Refresh Worktrees")) {
@@ -458,7 +458,7 @@ struct WorktreeManagementView: View {
                 if terminals.worktreeLoading { ProgressView().controlSize(.small) }
                 Spacer()
                 Button(L("New Worktree…")) { onNew() }
-                    .disabled(terminals.primaryContext == nil || !terminals.canAdd)
+                    .disabled(terminals.primaryContext == nil)
                 Button(L("Refresh")) { reload() }
                 Button(L("Prune…")) { onPrune() }
                 Button(L("Done")) { dismiss() }

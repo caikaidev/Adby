@@ -8,6 +8,7 @@ import AdbyCore
 /// Minimal agent console: pick the acp.json entry, the window connects by
 /// itself, and the conversation renders as a turn-based reading workbench.
 struct ACPConnectionView: View {
+    var embedded = false
     static let windowID = "acp-connection"
 
     @EnvironmentObject private var language: LanguageSettings
@@ -35,7 +36,7 @@ struct ACPConnectionView: View {
                 bottomBar
             }
         }
-        .frame(minWidth: 720, minHeight: 560)
+        .frame(minWidth: embedded ? 0 : 720, minHeight: embedded ? 0 : 560)
         .background(Theme.canvas)
         .font(AppFont.body)
         .id(language.language)
@@ -66,7 +67,7 @@ struct ACPConnectionView: View {
                     Image(systemName: "sidebar.leading")
                 }
                 .buttonStyle(.borderless)
-                .help(L("Session History…"))
+                .help(L("Session History…")).disabled(!acp.supportsList)
                 agentPicker
                 Spacer(minLength: 8)
                 if canCheckThisChange { checkThisChangeButton }
@@ -186,7 +187,7 @@ struct ACPConnectionView: View {
             Button(L("Reconnect")) { acp.retry() }
                 .disabled(acp.status.isBusy)
             if acp.isConnected {
-                Button(L("Fork Session")) { acp.forkCurrentSession() }
+                Button(L("Fork Session")) { acp.forkCurrentSession() }.disabled(!acp.supportsFork)
                     .disabled(acp.isPrompting)
                 Divider()
                 Button(L("Disconnect")) { acp.disconnect() }
@@ -549,7 +550,7 @@ struct ACPConnectionView: View {
             Divider()
             Button(L("New Session")) { acp.newSession() }
                 .keyboardShortcut("n", modifiers: [.command, .option])
-            Button(L("Fork Session")) { acp.forkCurrentSession() }
+            Button(L("Fork Session")) { acp.forkCurrentSession() }.disabled(!acp.supportsFork)
                 .disabled(acp.isPrompting || !acp.isConnected)
             Button(L("Choose Model…")) { showModels = true }
                 .disabled(acp.modelOption == nil)
@@ -760,7 +761,7 @@ struct ACPConnectionView: View {
 
     private func exitWindow() {
         acp.disconnect()
-        NSApp.keyWindow?.close()
+        if !embedded { NSApp.keyWindow?.close() }
     }
 
     @ViewBuilder private var modelChoices: some View {
@@ -843,6 +844,9 @@ struct ACPConnectionView: View {
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2, pinnedViews: [.sectionHeaders]) {
+                    if acp.nextCursor != nil {
+                        Button(L("Load more")) { acp.loadSessions(more: true) }.disabled(acp.isLoadingSessions)
+                    }
                     ForEach(groupedSessions, id: \.cwd) { group in
                         Section {
                             ForEach(group.sessions) { session in
@@ -896,7 +900,7 @@ struct ACPConnectionView: View {
             Button(L("Fork Session")) {
                 acp.forkSession(session.sessionId)
             }
-            .disabled(acp.isPrompting)
+            .disabled(acp.isPrompting || !acp.supportsFork)
         }
     }
 
@@ -1054,7 +1058,7 @@ private final class KeyMonitorView: NSView {
         }
         guard monitor == nil, window != nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, let window = self.window, event.window === window else { return event }
+            guard let self, let window = self.window, event.window === window, window.firstResponder is PlaceholderTextView else { return event }
             let flags = event.modifierFlags
             let commandLike = flags.contains(.command) || flags.contains(.option) || flags.contains(.control)
             switch event.keyCode {
@@ -1115,7 +1119,7 @@ private final class SlashWheelMonitor {
         guard token == nil else { return }
         token = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
             guard let self, let view = self.view, let window = view.window,
-                  event.window === window else { return event }
+                  event.window === window, window.firstResponder is PlaceholderTextView else { return event }
             let rect = view.convert(view.bounds, to: nil)
             guard rect.contains(event.locationInWindow) else { return event }
             let delta = event.scrollingDeltaY

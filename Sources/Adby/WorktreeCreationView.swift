@@ -9,6 +9,9 @@ import AdbyCore
 /// keeps the worktree.
 struct WorktreeCreationView: View {
     let projectPath: String
+    var initialRevision: String? = nil
+    @State private var taskName = ""
+    @FocusState private var titleFocused: Bool
     let onCreated: (CheckoutContext) -> Void
 
     @EnvironmentObject private var terminals: TerminalWorkspace
@@ -99,7 +102,16 @@ struct WorktreeCreationView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(L("New Worktree")).font(.title2.bold())
+            Text(L("New task")).font(.title2.bold())
+            TextField(L("Task title (optional)"), text: $taskName)
+                .textFieldStyle(.roundedBorder).focused($titleFocused)
+                .onChange(of: taskName) { previous, value in
+                    let prefix = branchPrefix.isEmpty ? "task/" : branchPrefix
+                    if branch.isEmpty || branch == branchPrefix || branch == prefix + WorkspaceNaming.slug(previous) {
+                        branch = prefix + WorkspaceNaming.slug(value)
+                    }
+                }
+                .onAppear { titleFocused = true }
             Text(L("Each worktree is an independent checkout of this repository. A new terminal tab opens in it; other tabs keep their own worktree."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -228,7 +240,7 @@ struct WorktreeCreationView: View {
         .interactiveDismissDisabled(creating)
         .task {
             let context = terminals.activeContext
-            let initialBase = context?.branch ?? context?.head ?? "HEAD"
+            let initialBase = initialRevision ?? context?.branch ?? context?.head ?? "HEAD"
             base = initialBase
             if branch.isEmpty, !branchPrefix.isEmpty { branch = branchPrefix }
             let repository = projectPath
@@ -254,7 +266,7 @@ struct WorktreeCreationView: View {
             }
             // A new branch usually starts from the newest remote release
             // branch; a base the user already picked while loading wins.
-            if base == initialBase, let release = GitWorktrees.latestReleaseBranch(in: branchList) {
+            if initialRevision == nil, base == initialBase, let release = GitWorktrees.latestReleaseBranch(in: branchList) {
                 base = release.name
                 autoPickedBase = release.name
             }
@@ -272,7 +284,7 @@ struct WorktreeCreationView: View {
                 branches = fresh
                 let untouched = base == initialBase
                     || autoPickedBase.map { base == $0 } == true
-                if untouched, let release = GitWorktrees.latestReleaseBranch(in: fresh) {
+                if initialRevision == nil, untouched, let release = GitWorktrees.latestReleaseBranch(in: fresh) {
                     base = release.name
                     autoPickedBase = release.name
                 }
@@ -361,6 +373,7 @@ struct WorktreeCreationView: View {
                     }
                 }
                 creating = false
+                if !taskName.isEmpty { WorkspaceMetadata.setName(taskName, for: context.path) }
                 onCreated(context)
                 dismiss()
             } catch let failure {

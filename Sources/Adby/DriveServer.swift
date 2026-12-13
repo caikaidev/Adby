@@ -305,6 +305,10 @@ final class DriveServer {
         }
 
         if policy == .reuse {
+            guard terminals.shellFreeContext == nil, terminals.activeSession.context.path == canonical else {
+                return .failed(.failure(id: requestID, code: DriveErrorCode.badRequest,
+                                        message: "No selected terminal in this checkout. Use --tab new."))
+            }
             let controller = terminals.active
             if let command = spec.command {
                 guard controller.isRunning else {

@@ -522,7 +522,7 @@ private struct ChangesDiffBody: View {
 
 /// Two-column diff rows shared by the single-file pane, the continuous review
 /// column and full screen. Row ids stay attached so hunk anchors keep working.
-private struct ChangesDiffRows: View {
+struct ChangesDiffRows: View {
     let rows: [GitChanges.Row]
     let width: CGFloat
 

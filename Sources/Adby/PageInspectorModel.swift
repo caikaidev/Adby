@@ -1008,6 +1008,10 @@ final class PageInspectorModel: ObservableObject {
         for key in ["ANDROID_HOME", "ANDROID_SDK_ROOT"] {
             if let root = environment[key], !root.isEmpty { sdkRoots.append(root) }
         }
+        if let pinned = UserDefaults.standard.string(forKey: "adby.adbPath"),
+           pinned.hasSuffix("/adb"), FileManager.default.isExecutableFile(atPath: pinned) {
+            entries.insert(URL(fileURLWithPath: pinned).deletingLastPathComponent().path, at: 0)
+        }
         entries.append(contentsOf: sdkRoots.map { $0 + "/platform-tools" })
         return entries.joined(separator: ":") + ":" + (environment["PATH"] ?? "")
     }

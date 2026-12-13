@@ -247,6 +247,41 @@ final class ACPTests: XCTestCase {
         await client.close()
     }
 
+    func testBurstIsLosslessBeforeConsumerStarts() async throws {
+        let transport = ScriptedTransport(responder: echoResponder)
+        let client = ACPAgentClient(transport: transport)
+        _ = try await client.start()
+        for i in 0..<1500 {
+            transport.emit(.object([
+                "jsonrpc": .string("2.0"), "method": .string("session/update"),
+                "params": .object(["sessionId": .string("ses_1"), "update": .object([
+                    "sessionUpdate": .string("agent_message_chunk"),
+                    "content": .object(["type": .string("text"), "text": .string(String(i))])
+                ])])
+            ]))
+        }
+        _ = try await client.prompt(sessionId: "ses_1", blocks: [.text("finish")])
+        await client.close()
+        var received = [String]()
+        for await update in client.events { if let text = update.messageText { received.append(text) } }
+        XCTAssertEqual(received.count, 1500)
+        XCTAssertTrue(received == (0..<1500).map(String.init))
+    }
+
+    func testRequestCancellationReleasesCaller() async throws {
+        let transport = ScriptedTransport { _ in [] }
+        let peer = ACPConnection(transport: transport, endpoint: ACPHostRouter())
+        await peer.start()
+        let task = Task { try await peer.request("session/list") }
+        while transport.sent.isEmpty { await Task.yield() }
+        task.cancel()
+        do {
+            _ = try await task.value
+            XCTFail("unexpected reply")
+        } catch is CancellationError { }
+        await peer.close()
+    }
+
     func testPromptAndSessionUpdateForwarding() async throws {
         let transport = ScriptedTransport(responder: echoResponder)
         let client = ACPAgentClient(transport: transport)

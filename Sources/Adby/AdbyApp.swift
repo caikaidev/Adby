@@ -67,6 +67,7 @@ struct AdbyApp: App {
     /// One agent conversation per checkout; the primary entry wraps `acp`,
     /// worktree entries own their models. Bound from the main window's
     /// `onAppear` alongside the review loop.
+    @StateObject private var checks = VerificationStore()
     @StateObject private var agentSessions = AgentSessionStore()
     /// App-level owner of the review → fix → /tap-check → verify loop, so a
     /// staged "Send & Verify" run survives closing the inspector sidebar or
@@ -118,6 +119,7 @@ struct AdbyApp: App {
                 .environmentObject(acp)
                 .environmentObject(reviewLoop)
                 .environmentObject(agentSessions)
+                .environmentObject(checks)
                 .environment(\.locale, language.language.locale)
                 .frame(minWidth: 720, minHeight: 640)
                 .onAppear {
@@ -125,7 +127,15 @@ struct AdbyApp: App {
                     // Every conversation (primary included) reports its settled
                     // prompts through the store; the loop advances only the run
                     // bound to the completing conversation's checkout.
-                    agentSessions.onPromptCompleted = { [weak reviewLoop] conversation, checkout in
+                    agentSessions.workspaceEnvironment = { [weak terminal, weak model] path in
+                        guard let model else { return [:] }
+                        let context = terminal?.workspaces.first { $0.path == path }
+                            ?? CheckoutContext(path: path, kind: path == model.projectPath ? .primary : .linked,
+                                               branch: nil, head: nil, managed: false)
+                        return model.terminalEnvironment(for: context)
+                    }
+                    agentSessions.onPromptCompleted = { [weak reviewLoop, weak checks] conversation, checkout in
+                        checks?.completed(conversation, checkout: checkout)
                         reviewLoop?.handlePromptCompleted(from: conversation, checkout: checkout)
                     }
                     agentSessions.bind(primary: acp)
@@ -135,7 +145,7 @@ struct AdbyApp: App {
                     shortcuts.install { model.shortcutCommands(
                         openInspector: openPageInspector,
                         openNewWorktree: { NotificationCenter.default.post(name: .adbyOpenNewWorktree, object: nil) },
-                        canAddWorktree: { terminal.canAdd && terminal.primaryContext != nil }) }
+                        canAddWorktree: { terminal.primaryContext != nil }) }
                 }
                 .onChange(of: model.projectPath) { _, path in
                     agentSessions.mainProjectDidChange(path)
@@ -166,7 +176,7 @@ struct AdbyApp: App {
                 ForEach(model.shortcutCommands(
                     openInspector: openPageInspector,
                     openNewWorktree: { NotificationCenter.default.post(name: .adbyOpenNewWorktree, object: nil) },
-                    canAddWorktree: { terminal.canAdd && terminal.primaryContext != nil })) { command in
+                    canAddWorktree: { terminal.primaryContext != nil })) { command in
                     Button(shortcuts.title(command)) { command.perform() }
                         .disabled(!command.enabled)
                 }
@@ -175,7 +185,7 @@ struct AdbyApp: App {
             }
             CommandMenu(L("Agent")) {
                 Button(L("ACP Connection…")) { openWindow(id: ACPConnectionView.windowID) }
-                    .keyboardShortcut("a", modifiers: [.command, .shift])
+
             }
             CommandGroup(after: .help) {
                 Divider()
@@ -197,6 +207,7 @@ struct AdbyApp: App {
                 .environmentObject(acp)
                 .environmentObject(reviewLoop)
                 .environmentObject(agentSessions)
+                .environmentObject(checks)
                 .environmentObject(terminal)
         }
         .defaultSize(width: 800, height: 700)

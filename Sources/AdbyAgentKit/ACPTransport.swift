@@ -43,6 +43,9 @@ public final class StdioACPTransport: ACPMessageTransport, @unchecked Sendable {
 
         var environment = ProcessInfo.processInfo.environment
         for (key, value) in extraEnvironment { environment[key] = value }
+        if extraEnvironment["ADBY_DEVICE_SERIAL"] != nil {
+            environment["ANDROID_SERIAL"] = extraEnvironment["ANDROID_SERIAL"]
+        }
         process.environment = environment
 
         let input = Pipe()
@@ -77,11 +80,28 @@ public final class StdioACPTransport: ACPMessageTransport, @unchecked Sendable {
         AsyncThrowingStream { continuation in
             let task = Task { [reader] in
                 do {
+                    #if os(Linux)
+                    var pending = Data()
+                    while !Task.isCancelled {
+                        let data = reader.availableData
+                        if data.isEmpty { break }
+                        pending.append(data)
+                        while let end = pending.firstIndex(of: 10) {
+                            let line = String(decoding: pending[..<end], as: UTF8.self)
+                            pending.removeSubrange(...end)
+                            if let value = try NDJSON.decode(line) { continuation.yield(value) }
+                        }
+                    }
+                    if !pending.isEmpty, let value = try NDJSON.decode(String(decoding: pending, as: UTF8.self)) {
+                        continuation.yield(value)
+                    }
+                    #else
                     for try await line in reader.bytes.lines {
                         if let value = try NDJSON.decode(line) {
                             continuation.yield(value)
                         }
                     }
+                    #endif
                     continuation.finish()
                 } catch {
                     continuation.finish(throwing: ACPConnectionError.transport(error.localizedDescription))

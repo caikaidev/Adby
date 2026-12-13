@@ -97,9 +97,69 @@ final class TerminalWorkspace: ObservableObject {
         sessions.first { $0.id == selectedID } ?? sessions[0]
     }
 
+    // A checkout is still selectable with no available PTY slot.
+    @Published private(set) var shellFreeContext: CheckoutContext?
+    @Published private var layouts: [String: WorkspaceArrangement] = [:]
+    @Published var customTitles: [UUID: String] = [:]
+    private var recent: [String: UUID] = [:]
+
     var activeContext: CheckoutContext? {
+        if let shellFreeContext { return shellFreeContext }
         let context = activeSession.context
         return context.path.isEmpty ? primaryContext : context
+    }
+
+    var arrangement: WorkspaceArrangement {
+        get {
+            layouts[activeContext?.path ?? ""] ?? WorkspaceArrangement(shellFreeContext == nil ? .shell(selectedID) : .empty)
+        }
+        set { layouts[activeContext?.path ?? ""] = newValue }
+    }
+
+    var workspaces: [CheckoutContext] {
+        var result = [CheckoutContext]()
+        if let primaryContext { result.append(primaryContext) }
+        for tree in worktrees where !tree.isBare && !tree.isPrunable {
+            if !result.contains(where: { $0.path == tree.path }) {
+                result.append(context(for: tree, kind: .linked))
+            }
+        }
+        return result
+    }
+
+    func activateWorkspace(_ context: CheckoutContext) {
+        if let id = recent[context.path], let existing = sessions.first(where: { $0.id == id && $0.context.path == context.path }) {
+            let previous = layouts[context.path]
+            select(existing.id)
+            if let previous { arrangement = previous }
+        } else if selectOrCreate(context) == nil {
+            active.resignFocus()
+            shellFreeContext = context
+        }
+        if case .shell = arrangement.focus {} else { active.resignFocus() }
+    }
+
+    func showPane(_ leaf: WorkspaceLeaf, split: Bool? = nil) {
+        var next = arrangement
+        next.show(leaf, splitStacked: split)
+        if case .shell(let id) = leaf { select(id) } else { active.resignFocus() }
+        arrangement = next
+    }
+
+    func splitTerminal(stacked: Bool) {
+        guard let context = activeContext, canAdd else { return }
+        var next = arrangement
+        guard let controller = add(context: context) else { return }
+        next.show(.shell(selectedID), splitStacked: stacked)
+        arrangement = next
+        startSession?(controller, context)
+    }
+
+    func hidePane(_ leaf: WorkspaceLeaf) {
+        var next = arrangement
+        next.hide(leaf, fallback: shellFreeContext == nil ? .shell(selectedID) : .empty)
+        if case .shell(let id) = next.focus { select(id) }
+        arrangement = next
     }
 
     var canAdd: Bool { sessions.count < maximumSessions }
@@ -123,6 +183,7 @@ final class TerminalWorkspace: ObservableObject {
             return
         }
         let previousPath = primaryContext?.path
+        if previousPath != path { shellFreeContext = nil; layouts.removeAll(); recent.removeAll() }
         let context = CheckoutContext(path: path, kind: .primary, branch: nil, head: nil,
                                       managed: false)
         primaryContext = context
@@ -189,18 +250,30 @@ final class TerminalWorkspace: ObservableObject {
         guard sessions.contains(where: { $0.id == id }) else { return }
         active.resignFocus()
         selectedID = id
+        shellFreeContext = nil
+        recent[activeSession.context.path] = id
+        arrangement.show(.shell(id))
         active.applyPreferences()
         active.focus()
     }
 
     func close(_ id: UUID) {
         guard sessions.count > 1, let index = sessions.firstIndex(where: { $0.id == id }) else { return }
+        let path = sessions[index].context.path
+        let sibling = sessions.first { $0.id != id && $0.context.path == path }
+        let preserve = shellFreeContext
+        let closedActive = selectedID == id
         sessions[index].controller.stop()
         observations[id] = nil
         if selectedID == id {
-            selectedID = sessions[index == 0 ? 1 : index - 1].id
+            selectedID = sibling?.id ?? sessions[index == 0 ? 1 : index - 1].id
         }
         sessions.remove(at: index)
+        customTitles[id] = nil
+        if recent[path] == id { recent[path] = sibling?.id }
+        layouts[path]?.hide(.shell(id), fallback: sibling.map { .shell($0.id) } ?? .empty)
+        if closedActive, preserve == nil, case .shell(let focused) = arrangement.focus,
+           sessions.contains(where: { $0.id == focused }) { selectedID = focused }
         active.applyPreferences()
     }
 
@@ -377,6 +450,9 @@ final class TerminalWorkspace: ObservableObject {
 
     private func applyWorktrees(_ list: [GitWorktree], repository: String) {
         worktrees = list
+        if let current = shellFreeContext, let tree = list.first(where: { $0.path == current.path }) {
+            shellFreeContext = context(for: tree, kind: current.kind)
+        }
         if let main = list.first(where: { $0.isMain }) ?? list.first {
             repositoryRoot = GitWorktrees.canonical(main.path) ?? main.path
         }

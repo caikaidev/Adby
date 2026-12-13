@@ -45,12 +45,15 @@ public struct ACPHostRouter: ACPClientEndpoint {
     public typealias FileReadHandler = @Sendable (ACPReadFileRequest) async throws -> ACPReadFileResult
     public typealias FileWriteHandler = @Sendable (ACPWriteFileRequest) async throws -> Void
 
+    public typealias UpdateHandler = @Sendable (ACPSessionUpdate) async -> Void
+    fileprivate let updateHandler: UpdateHandler?
     private let permissionHandler: PermissionHandler
     private let fileReadHandler: FileReadHandler
     private let fileWriteHandler: FileWriteHandler
 
     public init(
         permissionHandler: @escaping PermissionHandler = { $0.rejection },
+        updateHandler: UpdateHandler? = nil,
         fileReadHandler: @escaping FileReadHandler = { _ in
             throw ACPRPCError.internalError("fs/read_text_file is not wired to a workspace reader")
         },
@@ -58,6 +61,7 @@ public struct ACPHostRouter: ACPClientEndpoint {
             throw ACPRPCError.internalError("fs/write_text_file is not wired to a workspace writer")
         }
     ) {
+        self.updateHandler = updateHandler
         self.permissionHandler = permissionHandler
         self.fileReadHandler = fileReadHandler
         self.fileWriteHandler = fileWriteHandler
@@ -150,6 +154,7 @@ public struct ACPWorkspaceFileWriter: Sendable {
 
 private struct ACPEventForwardingEndpoint<Base: ACPClientEndpoint>: ACPClientEndpoint {
     let base: Base
+    let consume: ACPHostRouter.UpdateHandler?
     let continuation: AsyncStream<ACPSessionUpdate>.Continuation
 
     func handleRequest(method: String, params: JSONValue) async throws -> JSONValue {
@@ -158,7 +163,10 @@ private struct ACPEventForwardingEndpoint<Base: ACPClientEndpoint>: ACPClientEnd
 
     func handleNotification(method: String, params: JSONValue) async {
         if method == "session/update", let update = ACPSessionUpdate(params: params) {
-            continuation.yield(update)
+            // Await the UI consumer in wire order, including the last chunk
+            // before a prompt reply. Stream-only clients may drain later.
+            if let consume { await consume(update) }
+            else { continuation.yield(update) }
         }
         await base.handleNotification(method: method, params: params)
     }
@@ -187,14 +195,14 @@ public final class ACPAgentClient: @unchecked Sendable {
     /// testable without spawning a child.
     public init(transport: ACPMessageTransport, host: ACPHostRouter = ACPHostRouter()) {
         var continuation: AsyncStream<ACPSessionUpdate>.Continuation!
-        let stream = AsyncStream<ACPSessionUpdate>(bufferingPolicy: .bufferingNewest(512)) {
+        let stream = AsyncStream<ACPSessionUpdate>(bufferingPolicy: .unbounded) {
             continuation = $0
         }
         self.events = stream
         self.eventsContinuation = continuation
         self.connection = ACPConnection(
             transport: transport,
-            endpoint: ACPEventForwardingEndpoint(base: host, continuation: continuation)
+            endpoint: ACPEventForwardingEndpoint(base: host, consume: host.updateHandler, continuation: continuation)
         )
     }
 

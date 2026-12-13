@@ -24,6 +24,10 @@ struct AdbyView: View {
     @StateObject private var changes = ChangesModel()
     @EnvironmentObject private var layout: WorkspacePreferences
     @EnvironmentObject private var panels: WorkspacePanels
+    @EnvironmentObject private var agents: AgentSessionStore
+    @AppStorage("adby.sidebar") private var sidebar = true
+    @State private var palette = false
+    @State private var tools = false
     @State private var manageWorktrees = false
     @AppStorage("adby.appearance") private var appearance = "system"
     @Environment(\.openWindow) private var openWindow
@@ -38,10 +42,27 @@ struct AdbyView: View {
         .sheet(item: $imageImportRequest) { request in
             ImageResourceImportView(choices: request.choices)
         }
-        .sheet(item: $worktreeCreation) { _ in
+        .background(workbenchCommands)
+        .sheet(isPresented: $tools) { ToolchainView() }
+        .onReceive(NotificationCenter.default.publisher(for: .adbyBranch)) { note in
+            worktreeCreation = WorktreeCreationRequest(revision: note.object as? String)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .adbyDraft)) { note in
+            guard let draft = note.object as? String, let path = terminals.activeContext?.path else { return }
+            perform(.agent)
+            guard let agent = agents.open(path) else { return }
+            if agent.projectPath != path { agent.attach(projectPath: path) }
+            agent.promptText += (agent.promptText.isEmpty ? "" : "\n") + draft
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .adbyLocate)) { note in
+            guard let query = note.object as? String else { return }
+            SourceBrowser.shared.query = query
+            SourceBrowser.shared.show()
+        }
+        .sheet(item: $worktreeCreation) { request in
             WorktreeCreationView(projectPath: terminals.repositoryRoot.isEmpty
-                ? model.projectPath : terminals.repositoryRoot) { context in
-                addTerminal(in: context)
+                ? model.projectPath : terminals.repositoryRoot, initialRevision: request.revision) { context in
+                openWorktree(context)
             }
         }
         .sheet(isPresented: $manageWorktrees) {
@@ -75,7 +96,6 @@ struct AdbyView: View {
             model.refreshProcesses()
         }
         .onReceive(Timer.publish(every: 8, on: .main, in: .common).autoconnect()) { _ in
-            terminals.refreshWorktreeStatuses()
             // Cheap `git worktree list` so worktrees created outside Adby
             // (for example with the wtn shell helper) appear on their own.
             terminals.reloadWorktrees(repository: terminals.repositoryRoot.isEmpty
@@ -83,7 +103,7 @@ struct AdbyView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .adbyOpenNewWorktree)) { _ in
             guard worktreeCreation == nil,
-                  terminals.primaryContext != nil, terminals.canAdd else { return }
+                  terminals.primaryContext != nil else { return }
             worktreeCreation = WorktreeCreationRequest()
         }
         .onAppear { Theme.applyAppearance(appearance) }
@@ -107,17 +127,11 @@ struct AdbyView: View {
             if let change { updateTerminalDeviceBinding(change) }
         }
         .onChange(of: layout.mode) { layoutModeChanged() }
-        .onChange(of: model.mirrorVisible) { visible in
-            // The mirror owns the right-hand region, so showing it (from the
-            // toolbar, a script, a reconnect or the rail) returns to Terminal
-            // rather than overlapping the diff.
-            if visible, layout.mode != .terminal { layout.mode = .terminal }
-        }
         .onChange(of: terminals.selectedID) {
             terminal.refreshCurrentDirectory()
             configureChanges()
             configureSearch()
-            if layout.mode != .changes { terminal.focus() }
+            if layout.mode != .changes { focusShell() }
         }
         .onChange(of: terminals.activeContext?.path) {
             configureChanges()
@@ -126,7 +140,7 @@ struct AdbyView: View {
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
             if layout.mode != .changes { terminal.refreshCurrentDirectory() }
         }
-        .onChange(of: panels.logcatVisible) { if !panels.logcatVisible { terminal.focus() } }
+        .onChange(of: panels.logcatVisible) { if !panels.logcatVisible { focusShell() } }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             if layout.mode != .terminal { changes.refresh() }
         }
@@ -138,7 +152,7 @@ struct AdbyView: View {
         .onChange(of: model.hasTaskFeedback) {
             if !model.hasTaskFeedback {
                 drawerExpanded = false
-                terminal.focus()
+                focusShell()
             }
         }
     }
@@ -170,6 +184,10 @@ struct AdbyView: View {
         HStack(spacing: 0) {
             activityRail
             Divider()
+            if sidebar {
+                WorkspaceSidebar(open: openWorktree, newTask: { perform(.task) }, manage: { manageWorktrees = true })
+                Divider()
+            }
             workspaceContent
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -178,6 +196,13 @@ struct AdbyView: View {
 
     private var activityRail: some View {
         VStack(spacing: 16) {
+            Button { sidebar.toggle() } label: { Image(systemName: "sidebar.leading") }
+                .buttonStyle(.borderless).help(L("Workspaces"))
+            Button { palette.toggle() } label: { Image(systemName: "command") }
+                .buttonStyle(.borderless).help(L("Find an action or workspace"))
+                .popover(isPresented: $palette, arrowEdge: .trailing) {
+                    WorkbenchPalette(perform: perform, open: openWorktree)
+                }
             iconButton("list.bullet.rectangle", active: panels.logcatVisible, help: L("Show Logcat"),
                        id: ControlID.logcatToggle) { panels.logcatVisible.toggle() }
                 .accessibilityLabel(L("Show Logcat"))
@@ -216,12 +241,12 @@ struct AdbyView: View {
             consoleOutput
         }
         .onChange(of: drawerExpanded) { expanded in
-            if !expanded { terminal.focus() }
+            if !expanded { focusShell() }
         }
         .onChange(of: model.hasTaskFeedback) { hasFeedback in
             if !hasFeedback {
                 drawerExpanded = false
-                terminal.focus()
+                focusShell()
             }
         }
     }
@@ -235,7 +260,7 @@ struct AdbyView: View {
                 onNewWorktree: { worktreeCreation = WorktreeCreationRequest() },
                 onManageWorktrees: { manageWorktrees = true },
                 onOpenWorktree: { openWorktree($0) },
-                onPruneWorktrees: { pruneWorktrees() })
+                onPruneWorktrees: { pruneWorktrees() }, perform: perform)
             Divider()
             workspacePanes
         }
@@ -255,7 +280,7 @@ struct AdbyView: View {
                         visible: layout.mode != .terminal,
                         checkoutName: terminals.activeContext?.displayName ?? "",
                         changesListWidth: $layout.changesListWidth,
-                        onExitTerminal: { layout.mode = .terminal; terminal.focus() },
+                        onExitTerminal: { layout.mode = .terminal; focusShell() },
                         onNewWorktree: { worktreeCreation = WorktreeCreationRequest() }),
                        logs: LogcatPanel()) { frames in
             MirrorPane(session: model.mirror, inspector: model.inspector, frames: frames,
@@ -263,14 +288,49 @@ struct AdbyView: View {
         }
     }
 
-    /// The mirror and the diff take turns in the right-hand region. The diff
-    /// keeps the terminal beside it, so choosing Changes withdraws the mirror
-    /// instead of stacking both panes on the right.
     private func layoutModeChanged() {
         configureChanges()
         if layout.mode == .changes { terminal.resignFocus() }
-        guard layout.mode != .terminal, model.mirrorVisible else { return }
-        Task { await model.hideMirrorPane() }
+    }
+
+    private func focusShell() {
+        if case .shell = terminals.arrangement.focus, layout.mode != .changes { terminal.focus() }
+    }
+
+    private var workbenchCommands: some View {
+        Group {
+            Button("") { palette.toggle() }.keyboardShortcut("p", modifiers: [.command, .shift])
+            Button("") { perform(.agent) }.keyboardShortcut("a", modifiers: [.command, .shift])
+            Button("") { perform(.split) }.keyboardShortcut("d", modifiers: [.command])
+            Button("") { perform(.stack) }.keyboardShortcut("d", modifiers: [.command, .shift])
+            Button("") { perform(.zoom) }.keyboardShortcut(.return, modifiers: [.command, .shift])
+        }.frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
+    }
+
+    private func perform(_ action: WorkbenchAction) {
+        palette = false
+        switch action {
+        case .task:
+            if terminals.primaryContext != nil { worktreeCreation = WorktreeCreationRequest() }
+        case .sidebar: sidebar.toggle()
+        case .tools: tools = true
+        case .changes: layout.showChanges()
+        case .logs: panels.logcatVisible.toggle()
+        case .mirror: model.toggleMirrorPane()
+        default:
+            layout.mode = .terminal
+            switch action {
+            case .shell: addTerminal()
+            case .split: terminals.splitTerminal(stacked: false)
+            case .stack: terminals.splitTerminal(stacked: true)
+            case .zoom: terminals.arrangement.zoomed.toggle()
+            case .source: terminals.showPane(.source)
+            case .history: terminals.showPane(.history)
+            case .agent: terminals.showPane(.agent)
+            case .verify: terminals.showPane(.verification)
+            default: break
+            }
+        }
     }
 
     private var sourceRoots: [String] {
@@ -613,12 +673,11 @@ struct AdbyView: View {
     }
 
     private func openWorktree(_ context: CheckoutContext) {
-        guard terminals.selectOrCreate(context) == nil else { return }
-        let alert = NSAlert()
-        alert.messageText = L("Maximum of %@ terminals", terminals.maximumSessions)
-        alert.informativeText = L("Close a terminal before opening another checkout.")
-        alert.addButton(withTitle: L("OK"))
-        alert.runModal()
+        palette = false
+        terminals.activateWorkspace(context)
+        layout.load(projectPath: context.path)
+        configureChanges()
+        configureSearch()
     }
 
     private func closeTerminal(_ session: TerminalWorkspace.Session) {
@@ -631,7 +690,7 @@ struct AdbyView: View {
             guard alert.runModal() == .alertSecondButtonReturn else { return }
         }
         terminals.close(session.id)
-        terminal.focus()
+        focusShell()
     }
 
     /// View bar, optional Git warning, compact session tabs, then the shell.
@@ -654,9 +713,10 @@ struct AdbyView: View {
                 SessionTabStrip(onClose: { closeTerminal($0) }, onAdd: { addTerminal() })
                 Divider()
             }
-            EmbeddedTerminalView(controller: terminal)
-                .id(terminals.selectedID)
-                .onAppear { terminal.focus() }
+            let root = terminals.activeContext?.path ?? ""
+            let arrangement = terminals.arrangement
+            WorkspaceCanvas(root: root, tree: arrangement.zoomed ? .leaf(arrangement.focus) : arrangement.tree)
+                .id(root)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -799,7 +859,7 @@ struct AdbyView: View {
     private var terminalColumn: some View {
         terminalWorkspace
             .onAppear {
-                if !terminal.hasStarted { startTerminal() }
+                if terminals.shellFreeContext == nil && !terminal.hasStarted { startTerminal() }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
                 terminals.stopAll()
@@ -807,6 +867,7 @@ struct AdbyView: View {
     }
 
     private var terminalLocation: String {
+        guard terminals.shellFreeContext == nil else { return "" }
         let path = terminal.currentDirectory
         let project = terminal.launchedProject
         if !project.isEmpty, path == project || path.hasPrefix(project + "/") {
@@ -1043,5 +1104,6 @@ private struct ImageImportRequest: Identifiable {
 
 private struct WorktreeCreationRequest: Identifiable {
     let id = UUID()
+    var revision: String? = nil
 }
 #endif

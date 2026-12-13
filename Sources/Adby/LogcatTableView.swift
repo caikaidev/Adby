@@ -28,6 +28,7 @@ enum LogcatColumn: String, Codable, CaseIterable, Hashable {
 }
 
 private enum LogcatRowAction {
+    case draft, locate
     case copyRow, copyMessage, copyAll, copySelectedMessages, copySelectedTags
     case includeTag, excludeTag, includePackage, excludePackage, includePID, excludePID
 }
@@ -330,10 +331,22 @@ struct LogcatTableView: NSViewRepresentable {
             if let boundsObserver { NotificationCenter.default.removeObserver(boundsObserver) }
         }
 
+        private func sourceName(_ message: String) -> String? {
+            guard let range = message.range(of: #"[^\s():/]+\.(kt|java)(?=:\d+\))"#, options: .regularExpression) else { return nil }
+            return String(message[range])
+        }
+
         @objc func performRowAction(_ item: NSMenuItem) {
             guard let box = item.representedObject as? LogcatEntryBox else { return }
             let entry = box.entry
             switch box.action {
+            case .draft:
+                let lines = table?.selectedRowIndexes.prefix(200).compactMap {
+                    entries.indices.contains($0) ? entries[$0].raw : nil
+                } ?? [entry.raw]
+                NotificationCenter.default.post(name: .adbyDraft, object: "Logcat\n" + String(lines.joined(separator: "\n").prefix(32000)))
+            case .locate:
+                if let name = sourceName(entry.message) { NotificationCenter.default.post(name: .adbyLocate, object: name) }
             case .copyRow: copy([entry.raw])
             case .copyMessage: copy([entry.message])
             case .copyAll: copy(entries.map(\.raw))
@@ -368,6 +381,9 @@ struct LogcatTableView: NSViewRepresentable {
                 suppressSelection = false
                 let entry = entries[row]
                 addSelectionActions(to: menu, entry: entry, column: column)
+                add(menu, L("Add to Agent"), .draft, entry)
+                if let name = sourceName(entry.message) { add(menu, L("Search for %@", name), .locate, entry) }
+                menu.addItem(.separator())
                 add(menu, L("Copy Row"), .copyRow, entry)
                 add(menu, L("Copy Message"), .copyMessage, entry)
                 add(menu, L("Copy Selected Rows’ Messages"), .copySelectedMessages, entry)

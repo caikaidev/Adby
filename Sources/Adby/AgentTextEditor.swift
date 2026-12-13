@@ -74,7 +74,7 @@ struct AgentTextEditor: NSViewRepresentable {
     }
 }
 
-private final class PlaceholderTextView: NSTextView {
+final class PlaceholderTextView: NSTextView {
     var placeholder = ""
 
     override func draw(_ dirtyRect: NSRect) {

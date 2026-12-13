@@ -219,7 +219,13 @@ final class ACPConnectionModel: ObservableObject {
     /// slash menu.
     private let commandStore: ACPAgentCommandStore
     private var client: ACPAgentClient?
-    private var eventTask: Task<Void, Never>?
+    private var connectionID = UUID()
+    var workspaceEnvironment: ((String) -> [String: String])?
+    @Published private(set) var launchedSerial = ""
+    @Published private(set) var supportsList = false
+    @Published private(set) var supportsLoad = false
+    @Published private(set) var supportsFork = false
+    @Published private(set) var nextCursor: String?
     private var connectionTask: Task<Void, Never>?
     private var hasAttached = false
     private var launchCommand: String?
@@ -475,8 +481,12 @@ final class ACPConnectionModel: ObservableObject {
     func disconnect() {
         connectionTask?.cancel()
         connectionTask = nil
-        eventTask?.cancel()
-        eventTask = nil
+        connectionID = UUID()
+        supportsList = false
+        supportsLoad = false
+        supportsFork = false
+        nextCursor = nil
+        isLoadingSessions = false
         transcriptBackup = nil
         resetStreamingBuffer()
         if let client {
@@ -507,9 +517,14 @@ final class ACPConnectionModel: ObservableObject {
     /// cannot find tools such as ripgrep. acp.json entries win, then the common
     /// tool directories are prepended the same way scripts and the terminal do.
     private func resolvedLaunchEnvironment() -> [String: String] {
-        var environment = ProcessInfo.processInfo.environment
-        for (key, value) in launchEnvironment { environment[key] = value }
-        environment["PATH"] = PageInspectorModel.augmentedPATH(environment: environment)
+        let workspace = workspaceEnvironment?(projectPath)
+        var environment = workspace ?? ProcessInfo.processInfo.environment
+        for (key, value) in launchEnvironment where workspace == nil || (!key.hasPrefix("ADBY_") && key != "ANDROID_SERIAL") {
+            environment[key] = value
+        }
+        if workspace == nil || launchEnvironment["PATH"] != nil {
+            environment["PATH"] = PageInspectorModel.augmentedPATH(environment: environment)
+        }
         return environment
     }
 
@@ -525,7 +540,20 @@ final class ACPConnectionModel: ObservableObject {
             return
         }
 
-        let executable = URL(fileURLWithPath: Self.expanded(launchCommand))
+        let environment = resolvedLaunchEnvironment()
+        let command = Self.expanded(launchCommand)
+        let executable: URL
+        if command.contains("/") {
+            executable = URL(fileURLWithPath: command, relativeTo: URL(fileURLWithPath: projectPath, isDirectory: true))
+        } else if let found = environment["PATH"]?.split(separator: ":").lazy
+            .filter({ $0.hasPrefix("/") })
+            .map({ URL(fileURLWithPath: String($0)).appendingPathComponent(command) })
+            .first(where: { FileManager.default.isExecutableFile(atPath: $0.path) }) {
+            executable = found
+        } else {
+            fail(L("The selected agent's executable does not exist."))
+            return
+        }
         guard FileManager.default.isExecutableFile(atPath: executable.path) else {
             fail(L("The selected agent's executable does not exist."))
             return
@@ -545,11 +573,19 @@ final class ACPConnectionModel: ObservableObject {
         workspaceRoots = roots
         let box = ACPWeakModelBox()
         box.model = self
+        let generation = UUID()
+        connectionID = generation
         let host = ACPHostRouter(
             permissionHandler: { request in
                 let model = await MainActor.run { box.model }
                 guard let model else { return request.rejection }
                 return await model.decidePermission(request)
+            },
+            updateHandler: { update in
+                await MainActor.run {
+                    guard let model = box.model, model.connectionID == generation else { return }
+                    model.handle(update)
+                }
             },
             fileReadHandler: { request in
                 try roots.reader(for: request.sessionId).read(request)
@@ -565,15 +601,21 @@ final class ACPConnectionModel: ObservableObject {
                     executableURL: executable,
                     arguments: launchArguments.isEmpty ? ["acp"] : launchArguments,
                     workingDirectory: cwd,
-                    environment: resolvedLaunchEnvironment()
+                    environment: environment
                 ),
                 host: host
             )
             self.client = client
-            startEventPump(client)
+            launchedSerial = environment["ANDROID_SERIAL"] ?? ""
 
             let initialized = try await client.start()
             if await stopIfCancelled(client) { return }
+            guard initialized.protocolVersion == ACPProtocol.version else {
+                throw ACPConnectionError.transport(L("Unsupported ACP version: %@", initialized.protocolVersion))
+            }
+            supportsLoad = initialized.agentCapabilities.supportsLoadSession
+            supportsList = initialized.agentCapabilities.sessionCapabilities?.supportsList == true
+            supportsFork = initialized.agentCapabilities.sessionCapabilities?.supportsFork == true
             agentName = initialized.agentInfo?.name ?? selectedAgentName ?? "ACP"
             protocolVersion = initialized.protocolVersion
             authMethods = initialized.authMethods ?? []
@@ -695,8 +737,12 @@ final class ACPConnectionModel: ObservableObject {
     /// not leave a connected child process behind.
     private func stopIfCancelled(_ client: ACPAgentClient) async -> Bool {
         guard Task.isCancelled else { return false }
-        eventTask?.cancel()
-        eventTask = nil
+        connectionID = UUID()
+        supportsList = false
+        supportsLoad = false
+        supportsFork = false
+        nextCursor = nil
+        isLoadingSessions = false
         if self.client === client { self.client = nil }
         transcriptBackup = nil
         status = .idle
@@ -708,16 +754,6 @@ final class ACPConnectionModel: ObservableObject {
         configOptions = []
         await client.close()
         return true
-    }
-
-    private func startEventPump(_ client: ACPAgentClient) {
-        eventTask?.cancel()
-        eventTask = Task { [weak self] in
-            for await update in client.events {
-                guard !Task.isCancelled, let self else { return }
-                self.handle(update)
-            }
-        }
     }
 
     private func fail(_ message: String, detail: String? = nil) {
@@ -736,8 +772,12 @@ final class ACPConnectionModel: ObservableObject {
         cancelPendingPermissions()
         promptGeneration += 1
         resetStreamingBuffer()
-        eventTask?.cancel()
-        eventTask = nil
+        connectionID = UUID()
+        supportsList = false
+        supportsLoad = false
+        supportsFork = false
+        nextCursor = nil
+        isLoadingSessions = false
         connectionTask = nil
         if let client {
             self.client = nil
@@ -1130,6 +1170,10 @@ final class ACPConnectionModel: ObservableObject {
             return
         }
         guard !text.isEmpty || !attachments.isEmpty else { return }
+        guard supportsImages || !attachments.contains(where: { $0.isImage }) else {
+            appendNotice(L("This Agent does not accept images. Remove them to send the draft."))
+            return
+        }
         let outgoing = attachments
         promptText = ""
         attachments.removeAll()
@@ -1186,6 +1230,7 @@ final class ACPConnectionModel: ObservableObject {
         cancelWatchdog.cancel()
         isCancelling = false
         flushAssistant()
+        flushThought()
         isPrompting = false
         activePromptUserText = nil
         completedPromptCount += 1
@@ -1243,6 +1288,7 @@ final class ACPConnectionModel: ObservableObject {
         cancelWatchdog.cancel()
         isCancelling = false
         flushAssistant()
+        flushThought()
         isPrompting = false
         lastPromptStopReason = "cancelled"
         completedPromptCount += 1
@@ -1355,6 +1401,7 @@ final class ACPConnectionModel: ObservableObject {
 
     /// Forks any listed session; the window switches to the new copy.
     func forkSession(_ id: String) {
+        guard supportsFork else { appendNotice(L("This Agent does not support session forks.")); return }
         guard let client, let cwd = sessionURL, !isPrompting else { return }
         clearError()
         lastPromptBlocks = []
@@ -1385,6 +1432,7 @@ final class ACPConnectionModel: ObservableObject {
     }
 
     func openSession(_ id: String) {
+        guard supportsLoad else { appendNotice(L("This Agent cannot load saved sessions.")); return }
         guard let client, let cwd = sessionURL, !isPrompting, id != sessionId else { return }
         clearError()
         lastPromptBlocks = []
@@ -1413,17 +1461,25 @@ final class ACPConnectionModel: ObservableObject {
         }
     }
 
-    func loadSessions() {
-        guard let client, let cwd = sessionURL else { return }
+    func loadSessions(more: Bool = false) {
+        guard supportsList else { appendNotice(L("This Agent does not list sessions.")); return }
+        guard let client, let cwd = sessionURL, !isLoadingSessions else { return }
+        let cursor = more ? nextCursor : nil
+        let generation = connectionID
         isLoadingSessions = true
         Task {
+            defer { if generation == connectionID { isLoadingSessions = false } }
             do {
-                let result = try await client.listSessions(cwd: cwd)
-                self.sessions = ACPSessionSummary.parse(result)
+                let result = try await client.listSessions(cwd: cwd, cursor: cursor)
+                guard generation == connectionID else { return }
+                var seen = Set<String>()
+                sessions = ((more ? sessions : []) + ACPSessionSummary.parse(result))
+                    .filter { seen.insert($0.sessionId).inserted }
+                let next = result["nextCursor"]?.stringValue
+                nextCursor = next != cursor && next?.isEmpty == false ? next : nil
             } catch {
-                self.present(error, operation: .loadingSessions)
+                if generation == connectionID { present(error, operation: .loadingSessions) }
             }
-            self.isLoadingSessions = false
         }
     }
 

@@ -76,8 +76,11 @@ final class AgentSessionStore: ObservableObject {
 
     /// Idempotent wiring from the main window; re-appearing windows and new
     /// WindowGroup instances call it again without duplicating subscriptions.
+    var workspaceEnvironment: ((String) -> [String: String])?
+
     func bind(primary: ACPConnectionModel) {
         guard self.primary == nil else { return }
+        primary.workspaceEnvironment = workspaceEnvironment
         self.primary = primary
         observe(primary)
     }
@@ -115,6 +118,7 @@ final class AgentSessionStore: ObservableObject {
         if let primary, Self.canonical(primary.projectPath) == target { return primary }
         guard create, canAdd else { return nil }
         let model = ACPConnectionModel(defaults: defaults, storageKeySuffix: "." + Self.storageKey(for: target))
+        model.workspaceEnvironment = workspaceEnvironment
         let entry = Entry(checkoutPath: target, model: model, isPrimary: false)
         entries.append(entry)
         observe(model)

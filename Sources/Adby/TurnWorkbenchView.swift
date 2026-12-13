@@ -119,28 +119,31 @@ struct TurnWorkbench: View {
                 .padding(.vertical, 16)
                 .frame(maxWidth: 820, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .center)
+                .background(ScrollFollowObserver(controller: scrollController, anchorKeeper: anchorKeeper))
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if !followLatest {
+                    Button {
+                        setFollowing(true)
+                        scrollToStreamBottom(proxy)
+                    } label: {
+                        Label(L("Latest"), systemImage: "arrow.down")
+                    }.padding(12)
+                }
             }
             .onAppear {
-                scrollToStreamBottom(proxy, animated: false)
-            }
-            .onChange(of: acp.transcript.count) { _, _ in
+                scrollController.onFollowChange = { setFollowing($0) }
                 scrollToStreamBottom(proxy)
             }
-            .onChange(of: acp.transcript.last?.text.count) { _, _ in
-                scrollToStreamBottom(proxy)
-            }
+            .onChange(of: acp.transcript.count) { _, _ in scrollToStreamBottom(proxy) }
+            .onChange(of: acp.transcript.last?.text.utf8.count) { _, _ in scrollToStreamBottom(proxy) }
         }
     }
 
-    private func scrollToStreamBottom(_ proxy: ScrollViewProxy, animated: Bool = true) {
-        guard !acp.transcript.isEmpty else { return }
-        if animated {
-            withAnimation(.easeOut(duration: 0.12)) {
-                proxy.scrollTo(Self.bottomID, anchor: .bottom)
-            }
-        } else {
-            proxy.scrollTo(Self.bottomID, anchor: .bottom)
-        }
+    private func scrollToStreamBottom(_ proxy: ScrollViewProxy) {
+        guard followLatest, !acp.transcript.isEmpty else { return }
+        scrollController.suppressProgrammaticScroll()
+        proxy.scrollTo(Self.bottomID, anchor: .bottom)
     }
 
     @ViewBuilder

@@ -16,6 +16,7 @@ public actor ACPConnection {
     private let endpoint: ACPClientEndpoint
     private var nextID = 1
     private var pending: [ACPRequestID: CheckedContinuation<JSONValue, Error>] = [:]
+    private var deadlines: [ACPRequestID: Task<Void, Never>] = [:]
     private var reader: Task<Void, Never>?
     private var isClosed = false
 
@@ -44,15 +45,27 @@ public actor ACPConnection {
         guard !isClosed else { throw ACPConnectionError.closed }
         let id = ACPRequestID.number(nextID)
         nextID += 1
-        return try await withCheckedThrowingContinuation { continuation in
-            pending[id] = continuation
-            Task { [transport] in
-                do {
-                    try await transport.send(ACPWire.request(id: id, method: method, params: params))
-                } catch {
-                    self.reject(id, error)
+        try Task.checkCancellation()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                pending[id] = continuation
+                if method != "session/prompt" {
+                    deadlines[id] = Task {
+                        do { try await Task.sleep(for: .seconds(60)) } catch { return }
+                        self.reject(id, ACPConnectionError.transport("\(method) timed out"))
+                    }
+                }
+                Task { [transport] in
+                    guard self.pending[id] != nil else { return }
+                    do {
+                        try await transport.send(ACPWire.request(id: id, method: method, params: params))
+                    } catch {
+                        self.reject(id, error)
+                    }
                 }
             }
+        } onCancel: {
+            Task { await self.reject(id, CancellationError()) }
         }
     }
 
@@ -91,11 +104,13 @@ public actor ACPConnection {
     }
 
     private func resolve(_ id: ACPRequestID, _ value: JSONValue) {
+        deadlines.removeValue(forKey: id)?.cancel()
         guard let continuation = pending.removeValue(forKey: id) else { return }
         continuation.resume(returning: value)
     }
 
     private func reject(_ id: ACPRequestID, _ error: Error) {
+        deadlines.removeValue(forKey: id)?.cancel()
         guard let continuation = pending.removeValue(forKey: id) else { return }
         continuation.resume(throwing: error)
     }
@@ -104,6 +119,8 @@ public actor ACPConnection {
         guard !isClosed else { return }
         isClosed = true
         let continuations = pending
+        deadlines.values.forEach { $0.cancel() }
+        deadlines.removeAll()
         pending.removeAll()
         for (_, continuation) in continuations {
             continuation.resume(throwing: error)

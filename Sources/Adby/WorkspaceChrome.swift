@@ -10,23 +10,16 @@ struct SessionTabStrip: View {
     let onClose: (TerminalWorkspace.Session) -> Void
     let onAdd: () -> Void
 
-    private var multipleCheckouts: Bool {
-        terminals.sessions.reduce(into: Set<String>()) { $0.insert(GitWorktrees.canonical($1.context.path) ?? $1.context.path) }.count > 1
-    }
-
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(terminals.sessions) { session in
+        ScrollView(.horizontal, showsIndicators: false) {
+          HStack(spacing: 2) {
+            ForEach(terminals.sessions.filter { $0.context.path == terminals.activeContext?.path }) { session in
                 let selected = session.id == terminals.selectedID
                 Button { terminals.select(session.id) } label: {
                     HStack(spacing: 6) {
                         Text("\(session.number)").monospacedDigit()
-                        if multipleCheckouts {
-                            Text(session.context.displayName)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                                .foregroundStyle(Theme.secondaryText)
-                        }
+                        Text(terminals.customTitles[session.id] ?? session.controller.title)
+                            .lineLimit(1).frame(maxWidth: 135).truncationMode(.middle)
                     }
                     .font(AppFont.caption)
                     .padding(.horizontal, 9)
@@ -37,6 +30,19 @@ struct SessionTabStrip: View {
                 .buttonStyle(.plain)
                 .help(session.controller.currentDirectory)
                 .contextMenu {
+                    Button(L("Rename terminal")) {
+                        let alert = NSAlert()
+                        alert.messageText = L("Rename terminal")
+                        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
+                        field.stringValue = terminals.customTitles[session.id] ?? ""
+                        alert.accessoryView = field
+                        alert.addButton(withTitle: L("OK"))
+                        alert.addButton(withTitle: L("Cancel"))
+                        alert.window.initialFirstResponder = field
+                        if alert.runModal() == .alertFirstButtonReturn {
+                            terminals.customTitles[session.id] = field.stringValue.isEmpty ? nil : field.stringValue
+                        }
+                    }
                     Button(L("Close Terminal")) { onClose(session) }
                         .disabled(terminals.sessions.count <= 1)
                 }
@@ -49,6 +55,7 @@ struct SessionTabStrip: View {
             .disabled(!terminals.canAdd)
             .help(L("New Terminal"))
             Spacer(minLength: 0)
+          }
         }
         .padding(.horizontal, 8)
         .frame(height: 28)
@@ -68,6 +75,7 @@ struct WorkspaceViewBar: View {
     let onManageWorktrees: () -> Void
     let onOpenWorktree: (CheckoutContext) -> Void
     let onPruneWorktrees: () -> Void
+    let perform: (WorkbenchAction) -> Void
 
     @State private var worktreeSwitcherVisible = false
 
@@ -87,6 +95,11 @@ struct WorkspaceViewBar: View {
             HStack(spacing: 4) {
                 modeButton(.terminal, systemImage: "terminal")
                 modeButton(.changes, systemImage: "arrow.triangle.branch", badge: changeCount)
+                ForEach([WorkbenchAction.agent, .history, .verify, .source, .tools]) { action in
+                    Button { perform(action) } label: {
+                        Image(systemName: action.symbol).frame(width: 23, height: 22)
+                    }.buttonStyle(.borderless).help(action.title).accessibilityLabel(action.title)
+                }
                 Spacer(minLength: 6)
                 if layout.mode == .split && geo.size.width < WorkspaceFrames.minimumSplitContentWidth {
                     Text(L("Widen the window to view both"))
@@ -95,7 +108,7 @@ struct WorkspaceViewBar: View {
                         .lineLimit(1)
                         .fixedSize()
                 }
-                if isStale {
+                if terminals.shellFreeContext == nil && isStale {
                     Button { restart() } label: {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .font(.system(size: 11))
@@ -104,9 +117,8 @@ struct WorkspaceViewBar: View {
                     .buttonStyle(.borderless)
                     .help(L("Device, project or prompt settings changed: restart this terminal to use the current settings"))
                 }
-                editorButton(width: geo.size.width)
+                if geo.size.width > 610 { editorButton(width: geo.size.width) }
                 terminalMenu
-                changesToggle
                 mirrorToggle
             }
             .padding(.horizontal, 8)
@@ -121,7 +133,11 @@ struct WorkspaceViewBar: View {
     private func modeButton(_ mode: WorkspaceViewMode, systemImage: String, badge: Int = 0) -> some View {
         let selected = mode == .terminal ? layout.mode == .terminal : layout.mode != .terminal
         return Button {
-            if mode == .terminal { layout.mode = .terminal } else { layout.showChanges() }
+            if mode == .terminal {
+                layout.mode = .terminal
+                if terminals.shellFreeContext == nil { terminals.showPane(.shell(terminals.selectedID)) }
+                else if terminals.canAdd { onNewTerminal() }
+            } else if layout.mode == .terminal { layout.showChanges() } else { layout.mode = .terminal }
             terminal.focus()
         } label: {
             HStack(spacing: 5) {
@@ -182,9 +198,6 @@ struct WorkspaceViewBar: View {
         }
     }
 
-    /// The mirror and the diff take turns in the right-hand region, so the diff
-    /// switch sits beside the mirror button. The change count stays on the
-    /// Changes entry at the other end of this bar.
     private var changesToggle: some View {
         let active = layout.mode != .terminal
         return Button {
@@ -204,15 +217,11 @@ struct WorkspaceViewBar: View {
         .accessibilityLabel(L("Changes"))
     }
 
-    /// Diff-side entry to the right-hand region's other choice. The mirror and
-    /// the diff never share the screen, so opening the mirror leaves the
-    /// changes view and returns to the terminal beside the column.
     private var mirrorToggle: some View {
         Button {
             if model.mirrorVisible {
                 Task { await model.hideMirrorPane() }
             } else {
-                layout.mode = .terminal
                 model.showMirrorPane()
             }
         } label: {
@@ -229,17 +238,17 @@ struct WorkspaceViewBar: View {
 
     private var terminalMenu: some View {
         Menu {
-            Button(L("Restart Terminal")) { restart() }
+            Button(L("Restart Terminal")) { restart() }.disabled(terminals.shellFreeContext != nil)
             Button(L("cd Worktree Root")) { changeToWorktreeRoot() }
-                .disabled(!terminal.isRunning || terminals.context(for: terminal) == nil)
+                .disabled(terminals.shellFreeContext != nil || !terminal.isRunning || terminals.context(for: terminal) == nil)
             Button(L("New Terminal")) { onNewTerminal() }
                 .disabled(!terminals.canAdd)
             Button(L("New Worktree…")) { onNewWorktree() }
-                .disabled(!terminals.canAdd)
+                .disabled(terminals.primaryContext == nil)
             Button(L("Switch Worktree…")) { worktreeSwitcherVisible = true }
                 .disabled(terminals.worktrees.isEmpty && terminals.primaryContext == nil)
             Divider()
-            if let context = terminals.context(for: terminal) {
+            if let context = terminals.activeContext {
                 Button(L("Reveal in Finder")) {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: context.path)])
                 }

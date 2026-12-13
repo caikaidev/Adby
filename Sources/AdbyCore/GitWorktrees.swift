@@ -454,7 +454,7 @@ public enum GitWorktrees {
         guard let root = canonical(path) else {
             throw Failure(message: L("Choose a worktree first."))
         }
-        let response = run(root, ["status", "--porcelain=v1", "-z", "--untracked-files=normal",
+        let response = run(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames",
                                   "--ignore-submodules=none"], timeout: 20)
         guard response.0 == 0 else {
             throw Failure(message: L("Could not read the worktree status. Refresh and try again."))

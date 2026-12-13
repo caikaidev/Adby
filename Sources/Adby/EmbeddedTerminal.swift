@@ -36,7 +36,7 @@ enum TerminalPreferences {
     static var cursorStyle: CursorStyle {
         UserDefaults.standard.string(forKey: cursorStyleKey).flatMap { CursorStyle(tagName: $0) } ?? defaultCursorStyle
     }
-    static var builtinPrompt: Bool { UserDefaults.standard.object(forKey: builtinPromptKey) as? Bool ?? true }
+    static var builtinPrompt: Bool { UserDefaults.standard.object(forKey: builtinPromptKey) as? Bool ?? false }
 
     /// Prompt themes such as agnoster draw Powerline and Nerd Font icons that
     /// SF Mono lacks, so an installed Nerd Font wins over the system font.
@@ -260,26 +260,11 @@ final class EmbeddedTerminalController: NSObject, ObservableObject, LocalProcess
         focus()
     }
 
-    /// Updates `ADBY_DEVICE_SERIAL` / `ANDROID_SERIAL` without restarting the
-    /// shell. Only an idle shell is touched; a running command keeps the device
-    /// it started with and the view bar offers a restart instead.
+    // A shell with no child processes can still be editing an unfinished
+    // command. Never synthesize keystrokes to update its environment.
     @discardableResult
     func applyDeviceSerial(_ serial: String, online: Bool) -> Bool {
-        guard let terminal, isRunning, !hasRunningJob else { return false }
-        var line = "export ADBY_DEVICE_SERIAL=\(Self.shellQuote(serial));"
-        if online && !serial.isEmpty {
-            line += " export ANDROID_SERIAL=\(Self.shellQuote(serial));"
-        } else {
-            line += " unset ANDROID_SERIAL;"
-        }
-        terminal.send(data: ArraySlice(Array((line + "\r").utf8)))
-        launchedSerial = serial
-        DiagnosticLog.shared.info("terminal", "Updated device environment in place · device \(serial.isEmpty ? "none" : serial)")
-        return true
-    }
-
-    private static func shellQuote(_ value: String) -> String {
-        "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        false
     }
 
     func changeDirectory(to path: String) {
@@ -472,6 +457,11 @@ final class ThemedContainerView: NSView {
            let responder = window.firstResponder as? LocalProcessTerminalView,
            responder.isDescendant(of: self) {
             switch event.charactersIgnoringModifiers?.lowercased() {
+            case "f":
+                let item = NSMenuItem()
+                item.tag = Int(NSFindPanelAction.showFindPanel.rawValue)
+                responder.performFindPanelAction(item)
+                return true
             case "c":
                 // SwiftUI's Edit commands do not reliably reach the embedded
                 // AppKit responder. Copy before SwiftTerm can clear the selection.
@@ -565,7 +555,7 @@ struct TerminalSettingsMenuItems: View {
     @AppStorage(TerminalPreferences.fontSizeKey) private var fontSize = TerminalPreferences.defaultFontSize
     @AppStorage(TerminalPreferences.optionAsMetaKey) private var optionAsMeta = true
     @AppStorage(TerminalPreferences.cursorStyleKey) private var cursorStyle = TerminalPreferences.defaultCursorStyle.tagName
-    @AppStorage(TerminalPreferences.builtinPromptKey) private var builtinPrompt = true
+    @AppStorage(TerminalPreferences.builtinPromptKey) private var builtinPrompt = false
 
     private var effectiveFontSize: Double { TerminalPreferences.normalizedFontSize(fontSize) }
     private var fontChoice: Binding<TerminalFontChoice> {

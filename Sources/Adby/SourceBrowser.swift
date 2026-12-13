@@ -208,6 +208,9 @@ final class SourceBrowser: NSObject, ObservableObject, NSWindowDelegate {
             }
         }
     }
+    func beginPane() { isOpen = true; search() }
+    func previewInPane(path: String, line: Int) { load(path: path, line: line) }
+
     private func load(path: String, line: Int) {
         loads.cancel(); loadEpoch += 1
         let epoch = loadEpoch

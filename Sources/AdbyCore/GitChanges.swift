@@ -48,7 +48,7 @@ public enum GitChanges {
     }
     private static let maximumOutput = 2 * 1_024 * 1_024
 
-    private static func run(_ root: String, _ args: [String], cancellation: CommandCancellation,
+    static func run(_ root: String, _ args: [String], cancellation: CommandCancellation,
                             accepting: Set<Int32> = [0]) throws -> String {
         var environment = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("GIT_") }
         environment["GIT_OPTIONAL_LOCKS"] = "0"
