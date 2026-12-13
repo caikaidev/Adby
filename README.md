@@ -1,6 +1,6 @@
 # Adby
 
-**[v0.0.1-dev.1](https://github.com/caikaidev/Adby/releases/tag/v0.0.1-dev.1) · Apple Silicon preview** · [Acceptance guide in Chinese](docs/workbench-acceptance.zh-CN.md). Press ⇧⌘P for actions, ⇧⌘N for a task, ⇧⌘A for the embedded agent, and ⌘D or ⇧⌘D to split the active pane.
+**[v0.0.1-dev.2](https://github.com/caikaidev/Adby/releases/tag/v0.0.1-dev.2) · Apple Silicon preview** · [Acceptance guide in Chinese](docs/workbench-acceptance.zh-CN.md). Press ⇧⌘P for actions, ⇧⌘N for a task, ⇧⌘A for the embedded agent, and ⌘D or ⇧⌘D to split the active pane.
 
 Lightweight Android Debugging Companion for macOS
 

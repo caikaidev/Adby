@@ -6,7 +6,7 @@ Lightweight Android Debugging Companion for macOS
 
 一个轻量的 macOS 桌面工具，用于 Android 手动验证和 AI agent 辅助开发。设备选择、可操作的实时投屏、内嵌终端、Logcat、项目自己的编译脚本和页面检查都在一个窗口里，不用打开 Android Studio。
 
-## 工作台开发版 [v0.0.1-dev.1](https://github.com/caikaidev/Adby/releases/tag/v0.0.1-dev.1)
+## 工作台开发版 [v0.0.1-dev.2](https://github.com/caikaidev/Adby/releases/tag/v0.0.1-dev.2)
 
 [启动和验收清单](docs/workbench-acceptance.zh-CN.md) · ⇧⌘P 命令面板 · ⇧⌘N 新建任务 · ⇧⌘A 内嵌 Agent · ⌘D / ⇧⌘D 分屏。工作区支持提交历史、文件预览、设备镜像和 TapHound 验证。
 

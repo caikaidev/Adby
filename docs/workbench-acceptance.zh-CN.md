@@ -1,4 +1,4 @@
-# Adby v0.0.1-dev.1 工作台体验验收
+# Adby v0.0.1-dev.2 工作台体验验收
 
 本分支面向 macOS 14 及以上版本。建议直接在 Mac 上本地构建。已提供的 Apple 芯片验收包是在 macOS 26 上打包的。验收包采用本地临时签名，未做 Apple 公证。源码构建使用 Xcode 26 或配套命令行工具，Intel Mac 也可尝试在本机编译。
 
@@ -10,7 +10,7 @@
 
 ## 启动
 
-可按 [Homebrew 安装步骤](../README.zh-CN.md#通过-homebrew-安装验收版)在本地编译。使用 Actions 验收包时，先解压下载的产物，再解压其中的 `adby-0.0.1-dev.1-macos-arm64.zip`，打开 `Adby.app`。也可在独立目录中运行以下命令。首次构建要能下载 SwiftTerm。
+可按 [Homebrew 安装步骤](../README.zh-CN.md#通过-homebrew-安装验收版)在本地编译。使用 Actions 验收包时，先解压下载的产物，再解压其中的 `adby-0.0.1-dev.2-macos-arm64.zip`，打开 `Adby.app`。也可在独立目录中运行以下命令。首次构建要能下载 SwiftTerm。
 
     git clone --single-branch --branch codex/adby-2-workbench https://github.com/caikaidev/Adby.git Adby-workbench
     cd Adby-workbench

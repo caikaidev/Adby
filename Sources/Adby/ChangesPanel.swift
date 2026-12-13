@@ -85,7 +85,11 @@ final class ChangesModel: ObservableObject {
             loadFailed = false
             chooseRepository("")
         }
-        if !active { pendingPush = nil }
+        if !active {
+            pendingPush = nil
+            // Keep the selection and hunk, but don't retain a hidden diff.
+            preview = .init()
+        }
         countTimer?.invalidate()
         let counter = Timer(timeInterval: 4, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refreshCountAutomatically() }

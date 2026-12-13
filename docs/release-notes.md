@@ -1,3 +1,5 @@
+本次更新修复了隐藏变更面板时仍保留旧 Diff 的问题。重新打开后会读取最新内容，并保留选中的文件和差异块位置。
+
 Adby 是面向 Android 开发的 macOS 工作台。可在同一窗口使用分屏终端、ACP Agent、Git 历史与 worktree、设备投屏、Logcat 和视觉走查。
 
 - 适用于 Apple 芯片 Mac，最低 macOS 14。下载 `adby-…-macos-arm64.zip`，解压后将 `Adby.app` 移至「应用程序」。
