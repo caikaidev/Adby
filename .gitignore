@@ -1,0 +1,45 @@
+# macOS / Xcode
+.DS_Store
+.AppleDouble
+.LSOverride
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcarchive
+*.dSYM
+*.dSYM.zip
+
+# Swift Package Manager
+.build/
+.swiftpm/
+.build-*/
+Packages/
+
+# Local packaging and diagnostics
+/dist/
+/build/
+/out/
+/output/
+*.app/
+*.dmg
+*.pkg
+*.log
+
+# Local IDE state, configuration and credentials
+.idea/
+.vscode/
+*.local
+.env
+.env.*
+!.env.example
+!.env.sample
+*.p12
+*.pfx
+*.pem
+*.key
+*.mobileprovision
+*.provisionprofile
+.adby.json
+acp.json
+!examples/.adby.json
+!examples/acp.json
