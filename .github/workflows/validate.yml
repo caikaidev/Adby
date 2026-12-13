@@ -25,12 +25,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: 0722eae9c97f793a8e95e11fa3f7bafbc2b44c73
+          ref: efc540133dcb5cf5d43a72ab9efddb20070c5d48
           persist-credentials: false
       - name: Check release and sync
         run: |
           python3 -m unittest discover -s scripts
-          python3 scripts/sync_adby.py
+          GH_TOKEN="${{ github.token }}" python3 scripts/sync_adby.py
           git diff --exit-code
       - name: Install from a temporary local tap
         run: |
