@@ -1,6 +1,6 @@
 # Adby
 
-**[v0.0.1-dev.2](https://github.com/caikaidev/Adby/releases/tag/v0.0.1-dev.2) · Apple Silicon preview** · [Acceptance guide in Chinese](docs/workbench-acceptance.zh-CN.md). Press ⇧⌘P for actions, ⇧⌘N for a task, ⇧⌘A for the embedded agent, and ⌘D or ⇧⌘D to split the active pane.
+**[v0.0.1-dev.2](https://github.com/caikaidev/Adby/releases/tag/v0.0.1-dev.2) · Intel and Apple Silicon preview** · [Acceptance guide in Chinese](docs/workbench-acceptance.zh-CN.md). Press ⇧⌘P for actions, ⇧⌘N for a task, ⇧⌘A for the embedded agent, and ⌘D or ⇧⌘D to split the active pane.
 
 Lightweight Android Debugging Companion for macOS
 
@@ -73,7 +73,7 @@ Open the source folder in a terminal and run:
 ./package.sh "$(cat VERSION)" ./dist-local
 ```
 
-Creates `dist/Adby.app` and a ZIP for the build machine's architecture.
+Creates `dist/Adby.app` and a ZIP for the current Mac. Use `./scripts/verify-package.sh "$(cat VERSION)"` to verify the native ZIP. For a universal ZIP, run `./package.sh --universal` in a clean build directory, followed by `./scripts/verify-package.sh "$(cat VERSION)" universal`. The dev.1 prebuilt ZIP only runs on Apple Silicon.
 Double-click the app or drag it into Applications. Existing output is never overwritten;
 choose a new output directory for another build. The default version comes from `VERSION`.
 

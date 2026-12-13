@@ -24,6 +24,6 @@ HOMEBREW_NO_AUTO_UPDATE=1 brew upgrade --fetch-HEAD caikaidev/adby/adby-dev
 ## 维护者发布流程
 
 1. 将 `VERSION` 更新为 `X.Y.Z-dev.N` 或 `X.Y.Z`。开发版序号从 1 到 255。在目标提交上完成验收，再推送对应的 `v` 前缀标签。普通提交和 PR 不会发布。
-2. [发布工作流](../.github/workflows/release.yml)在 macOS 上确认标签与版本文件匹配，编译 Apple 芯片包，解压检查临时签名、架构、版本、CLI 和投屏资源，生成 ZIP 和 SHA-256 校验文件。
+2. [发布工作流](../.github/workflows/release.yml)在 macOS 上确认标签与版本文件匹配，编译 Intel 与 Apple 芯片通用包，解压检查临时签名、架构、版本、CLI 和投屏资源，生成 ZIP 和 SHA-256 校验文件。
 3. **开发版标签会自动公开为 Pre-release**，不会设为 Latest。稳定版标签只创建草稿。当前包未做 Apple 公证。公开稳定版前建议改用 Developer ID 签名并公证，再重新生成 ZIP 和同名 .sha256 文件，审核后手动发布。
 4. Tap 的同步工作流每小时检查一次公开版本。也可以手动执行，默认仅预览。安装包一经发布请勿替换，有改动则递增版本号。若仓库长期无活动，GitHub 可能暂停定时工作流，可在 Actions 中重新启用。

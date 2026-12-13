@@ -55,7 +55,7 @@ adby --version
 open "$(brew --prefix caikaidev/adby/adby-dev)/libexec/Adby.app"
 ```
 
-若 Homebrew 提示需要信任配方，检查配方后执行 `brew trust --formula caikaidev/adby/adby-dev`，再重试安装。Apple 芯片 Mac 也可以从 Release 页面下载预编译 ZIP。[更新、卸载及发布说明](docs/homebrew.zh-CN.md)。
+若 Homebrew 提示需要信任配方，检查配方后执行 `brew trust --formula caikaidev/adby/adby-dev`，再重试安装。从 dev.2 开始，预编译 ZIP 同时支持 Intel 和 Apple 芯片。dev.1 的 ZIP 仅适用于 Apple 芯片。[更新、卸载及发布说明](docs/homebrew.zh-CN.md)。
 
 ## 运行
 
@@ -75,7 +75,9 @@ open "$(brew --prefix caikaidev/adby/adby-dev)/libexec/Adby.app"
 ./package.sh "$(cat VERSION)" ./dist-local
 ```
 
-生成 `dist/Adby.app` 和 ZIP，支持当前构建机器的 CPU 架构。
+默认生成当前 Mac 架构的 `dist/Adby.app` 和 ZIP。运行 `./scripts/verify-package.sh "$(cat VERSION)"` 校验本机包。Intel Mac 需要 Swift 6.2 或更新版本及 macOS 26 SDK，可用 `swift --version` 和 `xcrun --sdk macosx --show-sdk-version` 检查。
+
+在没有旧产物的目录里执行 `./package.sh --universal` 可同时编译 Intel 和 Apple 芯片版本，合并后再签名。运行 `./scripts/verify-package.sh "$(cat VERSION)" universal` 校验通用包。
 可以双击启动或拖入“应用程序”。脚本不覆盖已有产物，再次打包请指定新的输出目录。
 默认版本从 `VERSION` 读取。
 

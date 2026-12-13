@@ -4,6 +4,8 @@ All notable changes to this project are listed here. Versions before 1.0 may cha
 
 ## [0.0.1-dev.2]
 
+- Build universal macOS release ZIPs for Intel and Apple Silicon. Local builds and verification use the current Mac architecture by default.
+
 - Release hidden Git diff content while keeping the selected file and hunk. Reopening loads current content.
 - Keep the test window alive while verifying keyboard focus in Source Search.
 
