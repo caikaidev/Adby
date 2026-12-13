@@ -15,7 +15,9 @@ if not suites or not any(name.startswith("AdbyCoreTests.") for name in names):
 print(f"Discovered {len(names)} tests in {len(suites)} UI suites and core/agent modules", flush=True)
 failed = []
 count = 0
-for suite in ["AdbyCoreTests|AdbyAgentKitTests", *suites]:
+skipped = 0
+priority = ["AdbyUITests.SourceBrowserTests", "AdbyUITests.ChangesAutoRefreshTests"]
+for suite in priority + ["AdbyCoreTests|AdbyAgentKitTests"] + [s for s in suites if s not in priority]:
     pattern = suite if "|" in suite else "^" + re.escape(suite) + "/"
     print("Testing", suite, flush=True)
     process = subprocess.Popen(["swift", "test", "--skip-build", "--filter", pattern],
@@ -27,9 +29,10 @@ for suite in ["AdbyCoreTests|AdbyAgentKitTests", *suites]:
         os.killpg(process.pid, signal.SIGKILL)
         log, _ = process.communicate()
     totals = re.findall(r"Executed (\d+) tests?,", log)
+    skipped += len(re.findall(r"Test Case .* skipped \(", log))
     if process.returncode or not totals:
         failed.append(suite)
-        print(log[-3500:])
+        print(log[-8000:])
         details = [s for s in log.splitlines() if "error:" in s or "failed (" in s]
         if not details:
             details = [s for s in log.splitlines() if "started." in s][-1:] or [log[-400:]]
@@ -37,6 +40,7 @@ for suite in ["AdbyCoreTests|AdbyAgentKitTests", *suites]:
             print(f"::error::{suite} exit {process.returncode} {msg[:500]}", flush=True)
     else:
         count += int(totals[-1])
-print(f"::notice::Passed suites executed {count} of {len(names)} discovered tests. Failed suites {failed}")
+        print(f"Completed {suite}, {totals[-1]} tests", flush=True)
+print(f"::notice::Passed suites executed {count} of {len(names)} discovered tests, {skipped} skipped. Failed suites {failed}")
 if failed or count != len(names):
     sys.exit(1)
