@@ -272,7 +272,9 @@ final class TerminalWorkspace: ObservableObject {
     func close(_ id: UUID) {
         guard sessions.count > 1, let index = sessions.firstIndex(where: { $0.id == id }) else { return }
         let path = sessions[index].context.path
-        let sibling = sessions.first { $0.id != id && $0.context.path == path }
+        // Stay in this checkout and keep the usual left-neighbour selection.
+        let sibling = sessions[..<index].last(where: { $0.context.path == path })
+            ?? sessions.dropFirst(index + 1).first(where: { $0.context.path == path })
         let preserve = shellFreeContext
         let closedActive = selectedID == id
         sessions[index].controller.stop()

@@ -19,7 +19,8 @@ jobs:
       - run: swift --version && swift build --disable-automatic-resolution
       - run: swift test --disable-automatic-resolution --filter 'AdbyCoreTests|AdbyAgentKitTests|TerminalWorkspaceTests'
         timeout-minutes: 5
-      - run: swift test --skip-build --filter AdbyUITests --skip TerminalWorkspaceTests
+      - if: always() && !cancelled()
+        run: swift test --skip-build --filter AdbyUITests --skip TerminalWorkspaceTests
         timeout-minutes: 6
   package:
     runs-on: macos-26
@@ -29,6 +30,17 @@ jobs:
         with:
           persist-credentials: false
       - run: ./package.sh 2.0.0
+      - name: Verify the archived app and embedded mirror server
+        run: |
+          set -euo pipefail
+          ditto -x -k dist/adby-2.0.0-macos-arm64.zip "$RUNNER_TEMP/check"
+          app="$RUNNER_TEMP/check/Adby.app"
+          codesign --verify --deep --strict "$app"
+          lipo -verify_arch arm64 "$app/Contents/MacOS/Adby"
+          server="$(find "$app/Contents/Resources" -path '*/scrcpy/scrcpy-server' -type f -print -quit)"
+          test -n "$server"
+          cmp "$server" Sources/Adby/Resources/scrcpy/scrcpy-server
+          shasum -a 256 "$server" dist/*.zip
       - uses: actions/upload-artifact@v6
         with:
           name: Adby-workbench-macOS

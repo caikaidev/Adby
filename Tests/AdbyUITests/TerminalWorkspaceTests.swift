@@ -300,12 +300,16 @@ final class TerminalWorkspaceTests: XCTestCase {
         XCTAssertEqual(workspace.sessions.count, 1)
         XCTAssertTrue(workspace.active === second)
         let lastView = try XCTUnwrap(second.container.subviews.first as? LocalProcessTerminalView)
-        second.send("exit\r")
+        // A bare exit inherits the login profile's last status. Specify zero
+        // without echoing the expected "exit 0" marker into the transcript.
+        second.send("exit $((1 - 1))\r")
         try await waitForExit(second)
+        XCTAssertEqual(second.state, .exited(0))
         XCTAssertEqual(workspace.sessions.count, 1)
         XCTAssertTrue(second.hasStarted)
         XCTAssertTrue(second.container.subviews.first === lastView)
-        XCTAssertTrue(String(decoding: lastView.getBufferAsData(), as: UTF8.self).contains("exit 0"))
+        let finalScreen = String(decoding: lastView.getBufferAsData(), as: UTF8.self)
+        XCTAssertTrue(finalScreen.contains("exit 0"), "Exit marker missing: " + String(finalScreen.suffix(300)))
         second.start(directory: "/tmp", environment: env, serial: "")
         XCTAssertTrue(second.isRunning)
         // Late callbacks from the previous shell must not close the restarted tab.
