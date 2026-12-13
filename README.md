@@ -4,7 +4,7 @@
 
 ## Download the app
 
-Choose one channel. Quit Adby before changing channels and uninstall the old one first. All builds share preferences, sessions and the `adby` command. Prebuilt ZIPs require Apple Silicon and macOS 14 or newer. The developer build is ad-hoc signed and not notarized.
+Choose one channel. Quit Adby before changing channels and uninstall the old one first. All builds share preferences, sessions and the `adby` command. Prebuilt ZIPs require macOS 14 or newer. Starting with v0.0.1-dev.2 the app runs on both Intel and Apple Silicon. The earlier dev.1 ZIP requires Apple Silicon. The developer build is ad-hoc signed and not notarized.
 
 ```bash
 brew install --cask caikaidev/tap/adby@dev
@@ -29,7 +29,7 @@ If Homebrew asks for trust, review [the formula](Formula/adby-dev.rb) and run `b
 
 ## Maintenance
 
-[Sync Adby cask](https://github.com/caikaidev/homebrew-tap/actions/workflows/sync-adby.yml) checks public releases hourly. Published vX.Y.Z-dev.N prereleases update adby@dev. Published vX.Y.Z stable releases update adby. Drafts are ignored. A new version needs a matching Apple Silicon ZIP and SHA-256 sidecar. The job checks GitHub asset digests, the checksum, the app identifier and the bundle version. It only writes `Casks/adby.rb` and `Casks/adby@dev.rb` from this repository's template. An existing version cannot be replaced or downgraded.
+[Sync Adby cask](https://github.com/caikaidev/homebrew-tap/actions/workflows/sync-adby.yml) checks public releases hourly. Published vX.Y.Z-dev.N prereleases update adby@dev. Published vX.Y.Z stable releases update adby. Drafts are ignored. A new version needs a matching universal macOS ZIP and SHA-256 sidecar. The job checks GitHub asset digests, the checksum, the app identifier and the bundle version. It only writes `Casks/adby.rb` and `Casks/adby@dev.rb` from this repository's template. An existing version cannot be replaced or downgraded.
 
 Use **Run workflow** on main to check immediately. It defaults to a dry run. Uncheck `dry_run` to commit verified changes. If GitHub pauses scheduled workflows due to repository inactivity, re-enable the schedule in Actions. No cross-repository write token is required.
 

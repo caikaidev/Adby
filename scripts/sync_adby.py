@@ -59,13 +59,17 @@ def sync(release, cask, *, dev=False):
     if not re.fullmatch("v" + pattern, tag):
         raise ValueError("Unexpected tag for this release channel")
     version = tag[1:]
-    name = f"adby-{version}-macos-arm64.zip"
+    name = f"adby-{version}-macos-universal.zip"
     if cask.exists():
         installed = cask.read_text()
         current = re.search(r'^  version "(' + pattern + r')"$', installed, re.M)
         if not current:
             raise ValueError("Cannot determine current cask version")
         if current[1] == version:
+            # The original preview was arm64 only. Preserve the exact published
+            # file and checksum until a newer universal build replaces it.
+            if "-macos-arm64.zip" in installed:
+                name = f"adby-{version}-macos-arm64.zip"
             digest = next((a.get("digest") for a in release["assets"] if a["name"] == name), None)
             checksum = re.search(r'^  sha256 "([0-9a-f]{64})"$', installed, re.M)
             if not checksum or "sha256:" + checksum[1] != digest:

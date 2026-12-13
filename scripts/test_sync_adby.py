@@ -10,8 +10,8 @@ from unittest.mock import patch
 from sync_adby import fetch_releases, latest, sync
 
 
-def fixture(version="2.0.0", *, app_version=None, checksum=None):
-    name = f"adby-{version}-macos-arm64.zip"
+def fixture(version="2.0.0", *, app_version=None, checksum=None, arch="universal"):
+    name = f"adby-{version}-macos-{arch}.zip"
     base = f"https://github.com/caikaidev/Adby/releases/download/v{version}/"
     archive = io.BytesIO()
     with zipfile.ZipFile(archive, "w") as package:
@@ -81,6 +81,22 @@ class SyncTests(unittest.TestCase):
         self.run_sync(dev, files, dev=True)
         self.assertIn('cask "adby@dev"', self.cask.read_text())
         self.assertIn('version "0.0.1-dev.10"', self.cask.read_text())
+
+    def test_migrate_intel_support_without_replacing_old_arm_zip(self):
+        old, files = fixture("0.0.1-dev.1", arch="arm64")
+        old["prerelease"] = True
+        # A single-architecture package cannot be offered as universal.
+        with self.assertRaises(ValueError):
+            self.run_sync(old, files, dev=True)
+        self.cask.parent.mkdir(exist_ok=True)
+        sha = old["assets"][0]["digest"].split(":")[1]
+        self.cask.write_text(f'  version "0.0.1-dev.1"\n  sha256 "{sha}"\n  url "old-macos-arm64.zip"\n')
+        self.assertEqual(self.run_sync(old, {}, dev=True), "Already current")
+        new, files = fixture("0.0.1-dev.2")
+        new["prerelease"] = True
+        self.run_sync(new, files, dev=True)
+        self.assertIn("macos-universal.zip", self.cask.read_text())
+        self.assertNotIn("depends_on arch:", self.cask.read_text())
 
     def test_replaced_release(self):
         release, files = fixture()

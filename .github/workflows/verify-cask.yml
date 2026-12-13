@@ -11,7 +11,11 @@ permissions:
 jobs:
   install:
     if: github.repository == 'caikaidev/homebrew-tap' && github.ref == 'refs/heads/main'
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
@@ -27,6 +31,7 @@ jobs:
           brew install --cask caikaidev/tap/adby@dev
           codesign --verify --deep --strict /Applications/Adby.app
           plutil -extract AdbyReleaseVersion raw /Applications/Adby.app/Contents/Info.plist
+          lipo /Applications/Adby.app/Contents/MacOS/Adby -verify_arch x86_64 arm64
           adby --version | grep -F 'adby drive protocol'
       - name: Verify uninstall
         run: |
