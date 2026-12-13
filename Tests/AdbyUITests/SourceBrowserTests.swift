@@ -31,6 +31,8 @@ final class SourceBrowserTests: XCTestCase {
         // toolbar do in the app.
         let previous = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 200),
                                 styleMask: [.titled], backing: .buffered, defer: false)
+        // ARC owns this fixture across close() and the asynchronous focus checks.
+        previous.isReleasedWhenClosed = false
         previous.makeKeyAndOrderFront(nil)
         browser.show()
         previous.close()

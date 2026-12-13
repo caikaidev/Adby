@@ -72,8 +72,11 @@ final class ChangesAutoRefreshTests: XCTestCase {
         XCTAssertTrue(model.repository.isEmpty)
         XCTAssertTrue(model.snapshot.entries.isEmpty)
         model.configure(roots: [root.path], active: true)
-        try await waitUntil { !model.loading && model.selected != nil }
+        try await waitUntil { !model.loading && model.preview.rows.contains { $0.newText == "other" } }
+        let retainedID = try XCTUnwrap(model.selected?.id)
         model.configure(roots: [root.path], active: false)
+        XCTAssertTrue(model.preview.rows.isEmpty)
+        XCTAssertEqual(model.selected?.id, retainedID)
         try "hidden\n".write(to: file, atomically: true, encoding: .utf8)
         try await Task.sleep(for: .milliseconds(1200))
         XCTAssertTrue(model.preview.rows.isEmpty)

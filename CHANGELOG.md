@@ -2,6 +2,11 @@
 
 All notable changes to this project are listed here. Versions before 1.0 may change the configuration format.
 
+## [0.0.1-dev.2]
+
+- Release hidden Git diff content while keeping the selected file and hunk. Reopening loads current content.
+- Keep the test window alive while verifying keyboard focus in Source Search.
+
 ## [0.0.1-dev.1]
 
 The workbench starts a new version series. Earlier changelog entries below refer to the original companion app.
