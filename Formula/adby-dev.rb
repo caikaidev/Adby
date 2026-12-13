@@ -15,7 +15,7 @@ class AdbyDev < Formula
   def install
     ENV["HOME"] = buildpath/".brew-home"
     mkdir_p ENV.fetch("HOME")
-    system "/bin/bash", "package.sh", "2.0.0", buildpath/"dist"
+    system "/bin/bash", "package.sh"
     libexec.install "dist/Adby.app"
     bin.install_symlink libexec/"Adby.app/Contents/MacOS/Adby" => "adby"
   end
@@ -32,6 +32,6 @@ class AdbyDev < Formula
   test do
     assert_match "adby drive protocol", shell_output("#{bin}/adby --version")
     system "/usr/bin/codesign", "--verify", "--deep", "--strict", libexec/"Adby.app"
-    assert_predicate libexec/"Adby.app/Contents/Resources/Adby_Adby.bundle/scrcpy/scrcpy-server", :file?
+    assert_equal 1, (libexec/"Adby.app/Contents/Resources").glob("**/scrcpy/scrcpy-server").length
   end
 end

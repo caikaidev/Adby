@@ -1,30 +1,36 @@
-"""Update the local cask only from a verified public Adby stable release."""
+"""Update the local cask only from a verified public Adby release in the selected channel."""
 import hashlib
 import json
 import plistlib
 import re
 import tempfile
-import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CASK = ROOT / "Casks/adby.rb"
+CASKS = ROOT / "Casks"
 TEMPLATE = ROOT / "scripts/adby.rb.in"
 REPO = "caikaidev/Adby"
-LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
+RELEASES = f"https://api.github.com/repos/{REPO}/releases?per_page=100"
 VERSION = r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}"
 
 
-def latest():
-    try:
-        with urllib.request.urlopen(LATEST, timeout=30) as response:
-            return json.load(response)
-    except urllib.error.HTTPError as exc:
-        if exc.code == 404:
-            return None
-        raise
+DEV_VERSION = VERSION + r"-dev\.[1-9][0-9]*"
+
+
+def version_key(version):
+    return tuple(map(int, version.replace("-dev.", ".").split(".")))
+
+
+def latest(releases, *, dev):
+    pattern = DEV_VERSION if dev else VERSION
+    candidates = (
+        r for r in releases
+        if not r["draft"] and r["published_at"] and r["prerelease"] == dev
+        and re.fullmatch("v" + pattern, r["tag_name"])
+    )
+    return max(candidates, key=lambda r: version_key(r["tag_name"][1:]), default=None)
 
 
 def download(release, name, path):
@@ -42,17 +48,19 @@ def download(release, name, path):
     return sha.hexdigest()
 
 
-def sync(release, cask=CASK):
-    if not release or release["draft"] or release["prerelease"] or not release["published_at"]:
-        return "No published stable release"
+def sync(release, cask, *, dev=False):
+    if not release or release["draft"] or release["prerelease"] != dev or not release["published_at"]:
+        return "No published release in this channel"
+    token = "adby@dev" if dev else "adby"
+    pattern = DEV_VERSION if dev else VERSION
     tag = release["tag_name"]
-    if not re.fullmatch("v" + VERSION, tag):
-        raise ValueError("Expected a stable vX.Y.Z tag")
+    if not re.fullmatch("v" + pattern, tag):
+        raise ValueError("Unexpected tag for this release channel")
     version = tag[1:]
     name = f"adby-{version}-macos-arm64.zip"
     if cask.exists():
         installed = cask.read_text()
-        current = re.search(r'^  version "(' + VERSION + r')"$', installed, re.M)
+        current = re.search(r'^  version "(' + pattern + r')"$', installed, re.M)
         if not current:
             raise ValueError("Cannot determine current cask version")
         if current[1] == version:
@@ -61,7 +69,7 @@ def sync(release, cask=CASK):
             if not checksum or "sha256:" + checksum[1] != digest:
                 raise ValueError("Existing version has changed or lost its ZIP")
             return "Already current"
-        if tuple(map(int, current[1].split("."))) > tuple(map(int, version.split("."))):
+        if version_key(current[1]) > version_key(version):
             return "Ignoring an older release"
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -74,15 +82,19 @@ def sync(release, cask=CASK):
         with zipfile.ZipFile(archive) as package:
             package.getinfo("Adby.app/Contents/MacOS/Adby")
             info = plistlib.loads(package.read("Adby.app/Contents/Info.plist"))
-            if info.get("CFBundleShortVersionString") != version or info.get("CFBundleIdentifier") != "local.adby":
+            if info.get("AdbyReleaseVersion") != version or info.get("CFBundleIdentifier") != "local.adby":
                 raise ValueError("App identifier or version mismatch")
 
     # Never execute or copy Ruby code from the release.
-    content = TEMPLATE.read_text().replace("@VERSION@", version).replace("@SHA256@", digest)
+    content = TEMPLATE.read_text().replace("@TOKEN@", token)
+    content = content.replace("@VERSION@", version).replace("@SHA256@", digest)
     cask.parent.mkdir(exist_ok=True, parents=True)
     cask.write_text(content)
     return f"Prepared Adby {version}"
 
 
 if __name__ == "__main__":
-    print(sync(latest()))
+    with urllib.request.urlopen(RELEASES, timeout=30) as response:
+        releases = json.load(response)
+    for dev, filename in [(False, "adby.rb"), (True, "adby@dev.rb")]:
+        print(filename, sync(latest(releases, dev=dev), CASKS / filename, dev=dev))

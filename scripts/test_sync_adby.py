@@ -7,7 +7,7 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-from sync_adby import sync
+from sync_adby import latest, sync
 
 
 def fixture(version="2.0.0", *, app_version=None, checksum=None):
@@ -17,7 +17,7 @@ def fixture(version="2.0.0", *, app_version=None, checksum=None):
     with zipfile.ZipFile(archive, "w") as package:
         package.writestr("Adby.app/Contents/MacOS/Adby", b"fixture")
         package.writestr("Adby.app/Contents/Info.plist", plistlib.dumps({
-            "CFBundleShortVersionString": app_version or version,
+            "AdbyReleaseVersion": app_version or version,
             "CFBundleIdentifier": "local.adby",
         }))
     data = archive.getvalue()
@@ -36,9 +36,9 @@ class SyncTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.cask = Path(tmp.name) / "Casks/adby.rb"
 
-    def run_sync(self, release, files):
+    def run_sync(self, release, files, dev=False):
         with patch("urllib.request.urlopen", side_effect=lambda url, timeout: io.BytesIO(files[url])):
-            return sync(release, self.cask)
+            return sync(release, self.cask, dev=dev)
 
     def test_no_stable_release(self):
         release, _ = fixture()
@@ -57,6 +57,21 @@ class SyncTests(unittest.TestCase):
         self.run_sync(*fixture("2.10.0"))
         self.run_sync(release, {})
         self.assertIn('version "2.10.0"', self.cask.read_text())
+
+    def test_dev_is_separate_and_sorts_numerically(self):
+        stable, _ = fixture("0.0.1")
+        dev, files = fixture("0.0.1-dev.10")
+        dev["prerelease"] = True
+        items = [stable, dev, dict(dev, tag_name="v0.0.1-dev.9"),
+                 dict(dev, tag_name="v0.0.1-dev.11", draft=True)]
+        self.assertIs(latest(items, dev=False), stable)
+        self.assertIs(latest(items, dev=True), dev)
+        self.run_sync(dev, {})
+        self.run_sync(stable, {}, dev=True)
+        self.assertFalse(self.cask.exists())
+        self.run_sync(dev, files, dev=True)
+        self.assertIn('cask "adby@dev"', self.cask.read_text())
+        self.assertIn('version "0.0.1-dev.10"', self.cask.read_text())
 
     def test_replaced_release(self):
         release, files = fixture()

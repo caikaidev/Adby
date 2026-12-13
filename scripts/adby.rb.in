@@ -1,4 +1,4 @@
-cask "adby" do
+cask "@TOKEN@" do
   version "@VERSION@"
   sha256 "@SHA256@"
 
