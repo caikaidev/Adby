@@ -66,7 +66,7 @@ final class VerificationStore: ObservableObject {
             """
             runs[root]?.folder = folder
             runs[root]?.status = L("Verifying…")
-            guard agent.sendAutomatedPrompt(prompt) else {
+            guard agent.sendAutomatedPrompt(prompt, review: review) else {
                 finish(root, L("The agent is not connected.")); return
             }
             Task { [weak self] in

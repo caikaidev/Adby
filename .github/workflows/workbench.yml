@@ -11,13 +11,23 @@ concurrency:
 jobs:
   verify:
     runs-on: macos-26
-    timeout-minutes: 35
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - run: swift --version && swift build --disable-automatic-resolution
-      - run: swift test --disable-automatic-resolution
+      - run: swift test --disable-automatic-resolution --filter 'AdbyCoreTests|AdbyAgentKitTests|TerminalWorkspaceTests'
+        timeout-minutes: 5
+      - run: swift test --skip-build --filter AdbyUITests --skip TerminalWorkspaceTests
+        timeout-minutes: 6
+  package:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - run: ./package.sh 2.0.0
       - uses: actions/upload-artifact@v6
         with:

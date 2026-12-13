@@ -268,10 +268,9 @@ final class ReviewAgentLoopCoordinator: ObservableObject {
             model?.inspector.status = status
             // The agent went away between the fix and the automated prompt:
             // fall through to the end of the loop, as the view-based loop did.
-            let request = prompt + (pending?.outboxFolder.map {
-                "\nReview: " + URL(fileURLWithPath: $0).appendingPathComponent("review.md").path
-            } ?? "")
-            guard conversation.sendAutomatedPrompt(request) else {
+            let review = pending?.outboxFolder.map { URL(fileURLWithPath: $0).appendingPathComponent("review.md") }
+            let request = prompt + (review.map { "\nReview: " + $0.path } ?? "")
+            guard conversation.sendAutomatedPrompt(request, review: review) else {
                 apply(fallback, conversation: conversation)
                 return
             }

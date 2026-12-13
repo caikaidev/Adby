@@ -712,7 +712,7 @@ struct AdbyView: View {
                               model.projectRepositoryRoot),
                     action: L("Use Repository Root…")) { useRepositoryRoot() }
             }
-            if terminals.sessions.count > 1 {
+            if terminals.sessions.count > 1, terminals.shellFreeContext == nil {
                 SessionTabStrip(onClose: { closeTerminal($0) }, onAdd: { addTerminal() })
                 Divider()
             }

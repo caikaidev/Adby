@@ -6,6 +6,10 @@ Lightweight Android Debugging Companion for macOS
 
 一个轻量的 macOS 桌面工具，用于 Android 手动验证和 AI agent 辅助开发。设备选择、可操作的实时投屏、内嵌终端、Logcat、项目自己的编译脚本和页面检查都在一个窗口里，不用打开 Android Studio。
 
+## 2.0 工作台验收版
+
+[启动和验收清单](docs/workbench-acceptance.zh-CN.md) · ⇧⌘P 命令面板 · ⇧⌘N 新建任务 · ⇧⌘A 内嵌 Agent · ⌘D / ⇧⌘D 分屏。工作区支持提交历史、文件预览、设备镜像和 TapHound 验证。
+
 ## 功能
 
 - **图片资源导入**：从左侧图片入口拖入图片，选择 Module 和资源密度目录、重命名后确认导入。目标为所选模块的 `src/main/res`，保留原图并阻止同名覆盖。[详情](docs/image-resources.md)
@@ -14,7 +18,7 @@ Lightweight Android Debugging Companion for macOS
 
 - **设备**：基于 `adb track-devices` 的事件驱动检测；设备按 checkout（主项目或 worktree）分别绑定、保持粘性，断开后不会悄悄换成另一台。[详情](docs/workspace.md#device-tracking)
 - **投屏**：主窗口右侧的镜像栏实时显示设备画面，可直接点击、拖动、滚动和输入（支持中文输入法）。使用随 Adby 打包的 [scrcpy](https://github.com/Genymobile/scrcpy) 4.1 server，无需安装 scrcpy。[详情](docs/workspace.md#mirror)
-- **内嵌终端**：绑定 checkout 的登录 shell，已设置 `ANDROID_SERIAL`、`ADBY_*` 和分支变量，适合让 coding agent 直接操作该 worktree 绑定的设备；切换设备时无需重启空闲终端。从工具栏的 Worktree 菜单切换 checkout；只有多个终端时才显示会话标签。[详情](docs/workspace.md#embedded-terminal)
+- **内嵌终端**：绑定 checkout 的登录 shell，已设置 `ANDROID_SERIAL`、`ADBY_*` 和分支变量，适合让 coding agent 直接操作该 worktree 绑定的设备；切换设备后请重新打开终端和 Agent 以应用新环境。从工具栏的 Worktree 菜单切换 checkout；只有多个终端时才显示会话标签。[详情](docs/workspace.md#embedded-terminal)
 - **命令行驱动**：`adby open` 可从任意 shell 绑定项目、打开标签页、运行命令并落到终端 / 变更 / 分屏 / Logcat / 投屏 / 检查页，支持 `--json`、稳定退出码与安全重试。无需另装 CLI，它就是 App 自身的二进制。[详情](docs/terminal-drive.md)
 - **Logcat**：按 App 和多进程过滤，兼容 Android Studio 的查询语法，支持 Base Rules 和冻结；日志量大时内存有上限。[详情](docs/logcat.md)
 - **项目动作**：工具栏按钮直接运行项目自己的编译、安装、重启脚本，输出实时显示在抽屉里。[详情](docs/configuration.md)

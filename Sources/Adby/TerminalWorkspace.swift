@@ -120,9 +120,14 @@ final class TerminalWorkspace: ObservableObject {
         var result = [CheckoutContext]()
         if let primaryContext { result.append(primaryContext) }
         for tree in worktrees where !tree.isBare && !tree.isPrunable {
+            if tree.isMain, let primaryContext, GitWorktrees.isInside(tree.path, primaryContext.path) { continue }
             if !result.contains(where: { $0.path == tree.path }) {
                 result.append(context(for: tree, kind: .linked))
             }
+        }
+        // A shell that is still running after a project change remains reachable.
+        for session in sessions where !session.context.path.isEmpty {
+            if !result.contains(where: { $0.path == session.context.path }) { result.append(session.context) }
         }
         return result
     }
@@ -279,6 +284,10 @@ final class TerminalWorkspace: ObservableObject {
         customTitles[id] = nil
         if recent[path] == id { recent[path] = sibling?.id }
         layouts[path]?.hide(.shell(id), fallback: sibling.map { .shell($0.id) } ?? .empty)
+        if closedActive, preserve == nil, sibling == nil, let layout = layouts[path],
+           layout.tree.leaves.contains(where: { $0 != .empty }) {
+            shellFreeContext = workspaces.first(where: { $0.path == path })
+        }
         if closedActive, preserve == nil, case .shell(let focused) = arrangement.focus,
            sessions.contains(where: { $0.id == focused }) { selectedID = focused }
         active.applyPreferences()
@@ -506,8 +515,10 @@ final class TerminalWorkspace: ObservableObject {
     private func observe(_ session: Session) {
         let id = session.id
         session.controller.container.onSelectTerminal = { [weak self] index in
-            guard let self, self.sessions.indices.contains(index) else { return }
-            self.select(self.sessions[index].id)
+            guard let self else { return }
+            let tabs = self.sessions.filter { $0.context.path == (self.activeContext?.path ?? "") }
+            guard tabs.indices.contains(index) else { return }
+            self.select(tabs[index].id)
         }
         session.controller.container.onNewTerminal = { [weak self, weak controller = session.controller] in
             guard let self, let controller,

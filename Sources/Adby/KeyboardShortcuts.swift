@@ -41,7 +41,7 @@ struct AppShortcut: Codable, Equatable {
 
     var isReserved: Bool {
         if flags == .command { return ["1", "2", "3", "4", "5", "6", "7", "8", "a", "c", "d", "f", "h", "m", "n", "p", "q", "r", "s", "t", "v", "w", "x", "z"].contains(key) }
-        if flags == [.command, .shift] { return ["z", "w", "q"].contains(key) }
+        if flags == [.command, .shift] { return ["a", "d", "p", "z", "w", "q"].contains(key) }
         if flags == [.command, .option] { return ["h", "m", "w"].contains(key) }
         return false
     }

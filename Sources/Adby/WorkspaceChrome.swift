@@ -13,11 +13,12 @@ struct SessionTabStrip: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
           HStack(spacing: 2) {
-            ForEach(terminals.sessions.filter { $0.context.path == terminals.activeContext?.path }) { session in
+            let visible = terminals.sessions.filter { $0.context.path == (terminals.activeContext?.path ?? "") }
+            ForEach(visible) { session in
                 let selected = session.id == terminals.selectedID
                 Button { terminals.select(session.id) } label: {
                     HStack(spacing: 6) {
-                        Text("\(session.number)").monospacedDigit()
+                        Text("\((visible.firstIndex { $0.id == session.id } ?? 0) + 1)").monospacedDigit()
                         Text(terminals.customTitles[session.id] ?? session.controller.title)
                             .lineLimit(1).frame(maxWidth: 135).truncationMode(.middle)
                     }
@@ -158,6 +159,7 @@ struct WorkspaceViewBar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .semanticControl(mode == .changes ? ControlID.changesToggle : nil, role: .button, label: mode.title)
         .help(mode.title)
     }
 
@@ -198,25 +200,6 @@ struct WorkspaceViewBar: View {
         }
     }
 
-    private var changesToggle: some View {
-        let active = layout.mode != .terminal
-        return Button {
-            if active { layout.mode = .terminal } else { layout.showChanges() }
-            if case .shell = terminals.arrangement.focus { terminal.focus() }
-        } label: {
-            Image(systemName: "arrow.triangle.branch")
-                .font(.system(size: 12))
-                .foregroundStyle(active ? Theme.accent : Theme.secondaryText)
-                .frame(width: 24, height: 24)
-                .background(active ? Theme.surface : Color.clear, in: RoundedRectangle(cornerRadius: 6))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .semanticControl(ControlID.changesToggle, role: .button, label: L("Changes"))
-        .help(L("Changes"))
-        .accessibilityLabel(L("Changes"))
-    }
-
     private var mirrorToggle: some View {
         Button {
             if model.mirrorVisible {
@@ -238,7 +221,7 @@ struct WorkspaceViewBar: View {
 
     private var terminalMenu: some View {
         Menu {
-            Button(L("Restart Terminal")) { restart() }.disabled(terminals.shellFreeContext != nil)
+            Button(L("Restart Terminal")) { restart() }.disabled(terminals.shellFreeContext != nil || terminal.hasRunningJob)
             Button(L("cd Worktree Root")) { changeToWorktreeRoot() }
                 .disabled(terminals.shellFreeContext != nil || !terminal.isRunning || terminals.context(for: terminal) == nil)
             Button(L("New Terminal")) { onNewTerminal() }
@@ -299,7 +282,15 @@ struct WorkspaceViewBar: View {
     }
 
     private func restart() {
-        guard let context = terminals.context(for: terminal) else { return }
+        guard let context = terminals.context(for: terminal), terminals.shellFreeContext == nil else { return }
+        if terminal.hasRunningJob {
+            let alert = NSAlert()
+            alert.messageText = L("Close terminal with a running task?")
+            alert.informativeText = L("Closing this terminal will end its shell and may interrupt the running agent or command.")
+            alert.addButton(withTitle: L("Cancel"))
+            alert.addButton(withTitle: L("Restart Terminal"))
+            guard alert.runModal() == .alertSecondButtonReturn else { return }
+        }
         terminal.start(directory: context.path,
                        environment: model.terminalEnvironment(for: context),
                        serial: model.deviceSerial(for: context.path))

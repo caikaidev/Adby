@@ -5,6 +5,11 @@ All notable changes to this project are listed here. Versions before 1.0 may cha
 ## [Unreleased]
 
 ### Added
+- Checkout sidebar, task creation, command palette and recursive shell, Agent, history, verification and source panes.
+- Read-only Git history with parent selection, arbitrary commit comparison and worktree creation from a revision.
+- TapHound verification reports, explicit adb selection, Logcat-to-draft actions and mirror coexistence with Changes.
+- ACP ordered delivery, capability checks, session pagination and interruptible auto-scroll. A device change now leaves terminal input untouched. Restart processes to adopt new device settings.
+
 - Worktree creation now follows the one-branch-one-folder workflow:
   `examples/adby-worktree.zsh` provides shell helpers (`wtn`, `wtc`, `wtr`,
   `wtl`) that fetch and prune, base new branches on the newest remote

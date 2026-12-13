@@ -14,6 +14,39 @@ final class TerminalWorkspaceTests: XCTestCase {
         var simulatedKeyWindow = true
         override var isKeyWindow: Bool { simulatedKeyWindow }
     }
+    func testPerCheckoutPaneRestorationAtTerminalLimit() throws {
+        _ = NSApplication.shared
+        let suite = "adby-tests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let workspace = TerminalWorkspace(defaults: defaults)
+        defer { workspace.stopAll(); defaults.removePersistentDomain(forName: suite) }
+        workspace.configure(projectPath: NSTemporaryDirectory())
+        workspace.maximumSessions = 2
+        let primary = try XCTUnwrap(workspace.primaryContext)
+        let linked = CheckoutContext(path: NSHomeDirectory(), kind: .linked,
+                                     branch: "feature", head: nil, managed: true)
+        let first = workspace.selectedID
+        workspace.showPane(.agent, split: false)
+        workspace.splitTerminal(stacked: true)
+        let second = workspace.selectedID
+        XCTAssertNotEqual(first, second)
+        let saved = workspace.arrangement
+        XCTAssertEqual(saved.tree.leaves, [.shell(first), .agent, .shell(second)])
+        workspace.activateWorkspace(linked)
+        XCTAssertEqual(workspace.activeContext?.path, linked.path)
+        XCTAssertEqual(workspace.arrangement.focus, .empty)
+        workspace.showPane(.history)
+        workspace.activateWorkspace(primary)
+        XCTAssertEqual(workspace.arrangement, saved)
+        workspace.activateWorkspace(linked)
+        XCTAssertEqual(workspace.arrangement.focus, .history)
+        workspace.close(second)
+        XCTAssertEqual(workspace.activeContext?.path, linked.path)
+        workspace.activateWorkspace(primary)
+        XCTAssertEqual(workspace.arrangement.tree.leaves, [.shell(first), .agent])
+        XCTAssertEqual(workspace.selectedID, first)
+    }
+
     func testLimitSelectionCloseAndReopen() throws {
         _ = NSApplication.shared
         let workspace = TerminalWorkspace()

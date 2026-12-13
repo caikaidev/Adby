@@ -1,5 +1,7 @@
 # Adby
 
+**2.0 workbench preview** · [Acceptance guide in Chinese](docs/workbench-acceptance.zh-CN.md). Press ⇧⌘P for actions, ⇧⌘N for a task, ⇧⌘A for the embedded agent, and ⌘D or ⇧⌘D to split the active pane.
+
 Lightweight Android Debugging Companion for macOS
 
 [English](README.md) | [简体中文](README.zh-CN.md)
@@ -14,7 +16,7 @@ A lightweight macOS app for manual Android verification and agent-driven develop
 
 - **Devices:** event-driven tracking with `adb track-devices`; the device is bound per checkout (primary project or worktree), sticky, and never silently swapped for another one. [Details](docs/workspace.md#device-tracking)
 - **Mirror:** a column on the right of the main window shows the device screen. Click, drag, scroll and type (including Chinese input methods) to control it. It uses the [scrcpy](https://github.com/Genymobile/scrcpy) 4.1 server, which is bundled with Adby, so you don't need to install scrcpy. [Details](docs/workspace.md#mirror)
-- **Embedded terminal:** worktree-bound login shells with `ANDROID_SERIAL`, `ADBY_*` and branch variables set, for running coding agents against that worktree's device. Rebinding a device updates idle shells without restarting them. Switch checkouts from the toolbar worktree menu; session tabs appear only when more than one terminal exists. [Details](docs/workspace.md#embedded-terminal)
+- **Embedded terminal:** worktree-bound login shells with `ANDROID_SERIAL`, `ADBY_*` and branch variables set, for running coding agents against that worktree's device. Restart terminals and agents to adopt a different device binding. Switch checkouts from the toolbar worktree menu; session tabs appear only when more than one terminal exists. [Details](docs/workspace.md#embedded-terminal)
 - **Command-line driving:** `adby open` binds a project, opens a tab, runs a command and lands on Terminal, Changes, Split, Logcat, Mirror or Inspect from any shell, with `--json`, stable exit codes and safe retries. No separate CLI to install: it is the app binary. [Details](docs/terminal-drive.md)
 - **Logcat:** per-app, multi-process filtering, Android Studio compatible query syntax, saved Base Rules and freeze mode, with bounded memory on busy devices. [Details](docs/logcat.md)
 - **Project actions:** toolbar buttons that run your own Build, Install or Restart scripts, with a live output drawer. [Details](docs/configuration.md)

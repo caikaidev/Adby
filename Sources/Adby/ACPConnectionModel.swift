@@ -1244,13 +1244,15 @@ final class ACPConnectionModel: ObservableObject {
     /// Sends an app-authored prompt without touching the user's composer.
     /// Used by the visual review loop to run `/tap-check` after a fix.
     @discardableResult
-    func sendAutomatedPrompt(_ text: String) -> Bool {
+    func sendAutomatedPrompt(_ text: String, review: URL? = nil) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard isConnected, !isPrompting, !isCancelling,
               let client, let sessionID = sessionId, !trimmed.isEmpty else { return false }
         clearError()
         append(.user, trimmed, merge: false)
-        dispatchPrompt(blocks: [.text(trimmed)], client: client, sessionID: sessionID)
+        var blocks: [ACPContentBlock] = [.text(trimmed)]
+        if let review { blocks.append(.resourceLink(uri: review.absoluteString, name: "review.md")) }
+        dispatchPrompt(blocks: blocks, client: client, sessionID: sessionID)
         return true
     }
 
