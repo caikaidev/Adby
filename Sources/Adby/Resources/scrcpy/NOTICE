@@ -1,0 +1,26 @@
+scrcpy-server 4.1
+=================
+
+Adby bundles the unmodified `scrcpy-server` from the scrcpy 4.1 release and
+runs it on the selected Android device to stream its screen and inject input.
+
+Project:  scrcpy <https://github.com/Genymobile/scrcpy>
+Asset:    https://github.com/Genymobile/scrcpy/releases/download/v4.1/scrcpy-server-v4.1
+SHA-256:  deacb991ed2509715160ffdc7907e47b4160eb30d1566217e9047fd5b8850cae
+
+Copyright (C) 2018 Genymobile
+Copyright (C) 2018-2026 Romain Vimont
+
+Licensed under the Apache License, Version 2.0 (the "License"); you may not
+use this file except in compliance with the License. A copy of the License is
+in the LICENSE file next to this notice, or at
+<http://www.apache.org/licenses/LICENSE-2.0>.
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+License for the specific language governing permissions and limitations under
+the License.
+
+Adby's client code (stream demuxing, decoding and control messages) is an
+independent implementation of the documented scrcpy 4.1 protocol.

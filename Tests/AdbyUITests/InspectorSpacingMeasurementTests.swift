@@ -1,0 +1,102 @@
+#if os(macOS)
+import AppKit
+import XCTest
+import AdbyCore
+@testable import Adby
+
+@MainActor
+final class InspectorSpacingMeasurementTests: XCTestCase {
+    /// Compose semantics report a card and an avatar; the card's visible content
+    /// starts at the avatar, so tightening it would report a 0 dp top inset.
+    /// Measuring an ancestor must use its raw rectangle instead.
+    func testMeasuringParentUsesRawBoundsNotScreenshotContent() async throws {
+        Localization.shared.use(.english)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let inspector = PageInspectorModel(repository: ReviewRepository(root: root.appendingPathComponent("reviews")))
+        defer {
+            inspector.cancelInspectorWork()
+            try? FileManager.default.removeItem(at: root)
+        }
+
+        let screenshot = root.appendingPathComponent("fixture.png")
+        try reviewFixturePNG(cardBitmap()).write(to: screenshot)
+
+        let hierarchy = """
+        <hierarchy rotation="0">
+          <node index="0" text="" class="android.widget.FrameLayout" bounds="[0,0][1080,2340]">
+            <node index="0" text="" class="android.view.View" bounds="[45,281][1035,1047]">
+              <node index="0" text="" class="android.view.View" bounds="[456,382][625,551]" />
+              <node index="1" text="sample.user" class="android.widget.TextView" bounds="[466,541][615,676]" />
+            </node>
+          </node>
+        </hierarchy>
+        """
+        let adb = root.appendingPathComponent("adb")
+        try """
+        #!/bin/sh
+        case "$*" in
+          *"exec-out screencap -p") /bin/cat "$FIXTURE_PNG" ;;
+          *"dumpsys activity activities")
+            echo 'topResumedActivity=ActivityRecord{123 u0 com.example/.ui.LogoutActivity t1}' ;;
+          *"dumpsys -t 60 activity top") echo '' ;;
+          *"uiautomator dump"*) /bin/cat "$FIXTURE_XML" ;;
+          *"wm density") echo 'Physical density: 450' ;;
+          *"wm size") echo 'Physical size: 1080x2340' ;;
+          *"font_scale") echo '1.0' ;;
+        esac
+        """.write(to: adb, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: adb.path)
+        let xml = root.appendingPathComponent("hierarchy.xml")
+        try hierarchy.write(to: xml, atomically: true, encoding: .utf8)
+
+        let opened = await inspector.openReviewProject(root.path)
+        XCTAssertTrue(opened)
+        await inspector.capture(serial: "fixture-device", projectPath: root.path, sourceRoots: [], package: "",
+            environment: ["PATH": root.path, "FIXTURE_PNG": screenshot.path, "FIXTURE_XML": xml.path])
+        try await waitUntil { inspector.screenshot != nil && !inspector.visibleNodes.isEmpty }
+
+        let avatar = try XCTUnwrap(inspector.visibleNodes.first { $0.bounds?.width == 169 })
+        let card = try XCTUnwrap(avatar.parent)
+        XCTAssertEqual(card.bounds, PageInspection.Rect(x: 45, y: 281, width: 990, height: 766))
+
+        // The screenshot-tightened box starts at the avatar, which is what made
+        // the inset look like 0 dp.
+        XCTAssertEqual(inspector.displayBounds(of: card)?.y, 381)
+
+        inspector.selected = avatar
+        inspector.measureTarget = card
+        XCTAssertEqual(inspector.measureBounds(of: card)?.y, 281)
+        XCTAssertEqual(inspector.measureRelation, .contains)
+        let top = try XCTUnwrap(inspector.measureLines.first { $0.axis == .vertical && $0.kind == .leading })
+        XCTAssertEqual(top.length, 101)
+        XCTAssertEqual(inspector.dp(top.length), "36")
+    }
+
+    private func cardBitmap() -> NSBitmapImageRep {
+        let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1080, pixelsHigh: 2340,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+            bytesPerRow: 0, bitsPerPixel: 0)!
+        let pixels = bitmap.bitmapData!
+        for y in 0..<2340 {
+            for x in 0..<1080 {
+                let inCard = x >= 45 && x < 1035 && y >= 281 && y < 1047
+                let inAvatar = x >= 456 && x < 625 && y >= 382 && y < 551
+                let color: (UInt8, UInt8, UInt8) = inAvatar ? (206, 220, 241) : inCard ? (255, 255, 255) : (241, 242, 243)
+                let offset = y * bitmap.bytesPerRow + x * 4
+                pixels[offset] = color.0
+                pixels[offset + 1] = color.1
+                pixels[offset + 2] = color.2
+                pixels[offset + 3] = 255
+            }
+        }
+        return bitmap
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(10)
+        while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(condition())
+    }
+}
+#endif

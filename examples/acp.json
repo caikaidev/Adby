@@ -1,0 +1,14 @@
+{
+  "agent_servers": {
+    "example-agent": {
+      "command": "/opt/example-agent/bin/agent",
+      "args": ["acp"],
+      "env": {
+        "EXAMPLE_AGENT_HOME": "/opt/example-agent"
+      }
+    },
+    "host-managed-agent": {
+      "version": "1.0.0"
+    }
+  }
+}

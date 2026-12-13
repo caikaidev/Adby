@@ -1,0 +1,33 @@
+{
+  "package": "com.example.app",
+  "actions": [
+    {
+      "id": "build-install",
+      "title": "Build & Install",
+      "command": "./scripts/build-install.sh",
+      "confirm": false,
+      "requiresDevice": true
+    },
+    {
+      "id": "build",
+      "title": "Build",
+      "command": "./gradlew :app:assembleDebug",
+      "confirm": false,
+      "requiresDevice": false
+    },
+    {
+      "id": "restart",
+      "title": "Restart App",
+      "command": "adb -s \"$ADBY_DEVICE_SERIAL\" shell am force-stop \"$ADBY_PACKAGE\" && adb -s \"$ADBY_DEVICE_SERIAL\" shell monkey -p \"$ADBY_PACKAGE\" 1",
+      "confirm": false,
+      "requiresDevice": true
+    },
+    {
+      "id": "clear-data",
+      "title": "Clear App Data",
+      "command": "adb -s \"$ADBY_DEVICE_SERIAL\" shell pm clear \"$ADBY_PACKAGE\"",
+      "confirm": true,
+      "requiresDevice": true
+    }
+  ]
+}
