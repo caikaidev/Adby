@@ -1,0 +1,47 @@
+name: Sync Adby cask
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Verify and preview changes without pushing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-adby
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'caikaidev/homebrew-tap' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check the latest published release and verify its assets
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s scripts
+          python3 scripts/sync_adby.py
+          if [[ -f Casks/adby.rb ]]; then
+            ruby -c Casks/adby.rb
+            git add -- Casks/adby.rb
+            git diff --cached --check
+            git diff --cached
+          fi
+      - name: Commit the verified cask if changed
+        if: github.event_name == 'schedule' || !inputs.dry_run
+        run: |
+          set -euo pipefail
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update Adby from the verified stable release" -- Casks/adby.rb
+          git push origin HEAD:main

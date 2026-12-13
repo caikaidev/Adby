@@ -1,0 +1,81 @@
+import hashlib
+import io
+import plistlib
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest.mock import patch
+
+from sync_adby import sync
+
+
+def fixture(version="2.0.0", *, app_version=None, checksum=None):
+    name = f"adby-{version}-macos-arm64.zip"
+    base = f"https://github.com/caikaidev/Adby/releases/download/v{version}/"
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as package:
+        package.writestr("Adby.app/Contents/MacOS/Adby", b"fixture")
+        package.writestr("Adby.app/Contents/Info.plist", plistlib.dumps({
+            "CFBundleShortVersionString": app_version or version,
+            "CFBundleIdentifier": "local.adby",
+        }))
+    data = archive.getvalue()
+    sha = checksum or hashlib.sha256(data).hexdigest()
+    files = {base + name: data, base + name + ".sha256": f"{sha}  {name}\n".encode()}
+    release = dict(tag_name=f"v{version}", published_at="2026-01-01", draft=False, prerelease=False,
+                   assets=[dict(name=url.split("/")[-1], state="uploaded", browser_download_url=url,
+                                digest="sha256:" + hashlib.sha256(blob).hexdigest())
+                           for url, blob in files.items()])
+    return release, files
+
+
+class SyncTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.cask = Path(tmp.name) / "Casks/adby.rb"
+
+    def run_sync(self, release, files):
+        with patch("urllib.request.urlopen", side_effect=lambda url, timeout: io.BytesIO(files[url])):
+            return sync(release, self.cask)
+
+    def test_no_stable_release(self):
+        release, _ = fixture()
+        for value in [None, dict(release, draft=True), dict(release, prerelease=True),
+                      dict(release, published_at=None)]:
+            self.run_sync(value, {})
+            self.assertFalse(self.cask.exists())
+
+    def test_verified_install_repeat_and_numeric_upgrade(self):
+        release, files = fixture("2.9.0")
+        self.run_sync(release, files)
+        text = self.cask.read_text()
+        self.assertIn('version "2.9.0"', text)
+        self.assertIn(release["assets"][0]["digest"].split(":")[1], text)
+        self.assertEqual(self.run_sync(release, {}), "Already current")
+        self.run_sync(*fixture("2.10.0"))
+        self.run_sync(release, {})
+        self.assertIn('version "2.10.0"', self.cask.read_text())
+
+    def test_replaced_release(self):
+        release, files = fixture()
+        self.run_sync(release, files)
+        before = self.cask.read_bytes()
+        release["assets"][0]["digest"] = "sha256:" + "0" * 64
+        with self.assertRaises(ValueError):
+            self.run_sync(release, {})
+        self.assertEqual(before, self.cask.read_bytes())
+
+    def test_invalid_metadata_and_content(self):
+        release, files = fixture()
+        for invalid, blobs in [
+            (dict(release, tag_name="v2.0.0-rc1"), {}),
+            (dict(release, assets=[]), {}),
+            (release, dict.fromkeys(files, b"invalid")),
+            fixture(checksum="0" * 64),
+            fixture(app_version="2.0.1"),
+        ]:
+            with self.assertRaises(ValueError):
+                self.run_sync(invalid, blobs)
+            self.assertFalse(self.cask.exists())
