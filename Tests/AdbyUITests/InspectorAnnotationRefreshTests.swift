@@ -74,12 +74,7 @@ final class InspectorAnnotationRefreshTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(40))
             host.layoutSubtreeIfNeeded()
             let point = host.convert(NSPoint(x: host.bounds.midX, y: host.bounds.midY), to: nil)
-            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
-                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                    context: nil, eventNumber: 1, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0))
-                window.sendEvent(event)
-            }
+            try clickFixture(in: window, at: point)
         }
         try await clickRefresh()
         XCTAssertEqual(clicks, 0, "The extra refresh button is only available in annotation mode")

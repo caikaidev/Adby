@@ -212,12 +212,7 @@ final class ReviewImageMemoryTests: XCTestCase {
         }
         // Click the copy button in the 36 pt sidebar tab bar, without switching to Annotations.
         let point = host.convert(NSPoint(x: host.bounds.width - 66, y: host.isFlipped ? 18 : host.bounds.height - 18), to: nil)
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                context: nil, eventNumber: 1, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0))
-            window.sendEvent(event)
-        }
+        try clickFixture(in: window, at: point)
         let deadline = ContinuousClock.now + .seconds(2)
         while board.string(forType: .string) == nil && ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(20))

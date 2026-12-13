@@ -75,12 +75,7 @@ final class InspectorPageClassTests: XCTestCase {
                                  (237.0, 156.0, "ChildFragment")] {
                 pasteboard.clearContents()
                 let point = host.convert(NSPoint(x: x, y: host.isFlipped ? y : host.bounds.height - y), to: nil)
-                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                    let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
-                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                        context: nil, eventNumber: 1, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0))
-                    window.sendEvent(event)
-                }
+                try clickFixture(in: window, at: point)
                 let expected = serial == "fragments" || name == "HomeActivity" ? name : nil
                 XCTAssertEqual(pasteboard.string(forType: .string), expected)
             }
