@@ -1,0 +1,58 @@
+name: Verify Intel and universal Adby
+on:
+  push:
+    branches: [codex/verify-universal]
+permissions:
+  contents: read
+jobs:
+  intel:
+    runs-on: macos-26-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build natively on Intel
+        run: |
+          test "$(uname -m)" = x86_64
+          xcrun --sdk macosx --show-sdk-version
+          ./package.sh
+      - name: Verify x86_64 ZIP, CLI and signature
+        run: ./scripts/verify-package.sh "$(cat VERSION)"
+  universal:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: ./package.sh --universal
+      - name: Verify universal ZIP, CLI and signature
+        run: |
+          ./scripts/verify-package.sh "$(cat VERSION)" universal
+          ./scripts/homebrew-cask.sh dist/*-macos-universal.zip > "$RUNNER_TEMP/adby.rb"
+          ruby -c "$RUNNER_TEMP/adby.rb"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Adby-universal
+          path: |
+            dist/*.zip
+            dist/*.sha256
+          retention-days: 7
+  intel-universal:
+    needs: universal
+    runs-on: macos-26-intel
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: Adby-universal
+          path: dist
+      - name: Run the same universal build on Intel
+        run: |
+          test "$(uname -m)" = x86_64
+          (cd dist && shasum -a 256 -c ./*.sha256)
+          ./scripts/verify-package.sh "$(cat VERSION)" universal
