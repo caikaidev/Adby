@@ -6,6 +6,15 @@ Lightweight Android Debugging Companion for macOS
 
 一个轻量的 macOS 桌面工具，用于 Android 手动验证和 AI agent 辅助开发。设备选择、可操作的实时投屏、内嵌终端、Logcat、项目自己的编译脚本和页面检查都在一个窗口里，不用打开 Android Studio。
 
+## 通过 Homebrew 安装预览版
+
+需要 macOS 14+。此 Cask 安装已校验 SHA-256 的预编译预览包，不需要本地编译。预览包采用临时签名，未做 Apple 公证。若之前装了源码版 `adby-dev`，请先退出应用并卸载该 Formula，避免命令冲突。
+
+```bash
+brew tap caikaidev/adby https://github.com/caikaidev/Adby.git
+brew install --cask caikaidev/adby/adby@dev
+```
+
 ## 功能
 
 - **图片资源导入**：从左侧图片入口拖入图片，选择 Module 和资源密度目录、重命名后确认导入。目标为所选模块的 `src/main/res`，保留原图并阻止同名覆盖。[详情](docs/image-resources.md)
