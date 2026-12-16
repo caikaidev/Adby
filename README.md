@@ -6,6 +6,15 @@ Lightweight Android Debugging Companion for macOS
 
 A lightweight macOS app for manual Android verification and agent-driven development. One window holds the device picker, a live, controllable device mirror, an embedded terminal, Logcat, your project's build scripts and a page inspector, without opening Android Studio.
 
+## Install the preview with Homebrew
+
+Requires macOS 14+. This cask installs a checksum-pinned, prebuilt preview; it does not compile locally. The app is ad-hoc signed and not notarized. Quit Adby and uninstall the `adby-dev` formula first if it is already installed to avoid a command conflict.
+
+```bash
+brew tap caikaidev/adby https://github.com/caikaidev/Adby.git
+brew install --cask caikaidev/adby/adby@dev
+```
+
 ## Features
 
 - **Image resource import:** drop an image, choose a module and drawable density directory, rename it, then confirm. Targets the module's `src/main/res`, preserves image bytes and prevents overwrites. [Details](docs/image-resources.md)
