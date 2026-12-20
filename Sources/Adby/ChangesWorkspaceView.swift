@@ -147,6 +147,7 @@ struct ChangesPanel: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .help(L("Git actions"))
+            .accessibilityLabel(L("Git actions"))
         }
         .padding(.horizontal, 10)
         .frame(height: 32)
@@ -275,6 +276,7 @@ private struct ChangesFileList: View {
                     .buttonStyle(.borderless)
                     .disabled(model.isPerformingAction)
                     .help(L("Refresh"))
+                    .accessibilityLabel(L("Refresh"))
             }
             .padding(.horizontal, 10)
             .frame(height: 30)
@@ -396,9 +398,11 @@ private struct ChangesDiffPane: View {
             Button { model.moveDiff(by: -1) } label: { Image(systemName: "chevron.up") }
                 .disabled(model.adjacentDiff(by: -1) == nil)
                 .help(L("Previous file (↑)"))
+                .accessibilityLabel(L("Previous file (↑)"))
             Button { model.moveDiff(by: 1) } label: { Image(systemName: "chevron.down") }
                 .disabled(model.adjacentDiff(by: 1) == nil)
                 .help(L("Next file (↓)"))
+                .accessibilityLabel(L("Next file (↓)"))
             if model.snapshot.repositories.count > 1 {
                 Menu {
                     ForEach(model.snapshot.repositories, id: \.self) { path in
@@ -421,9 +425,11 @@ private struct ChangesDiffPane: View {
                 } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
                 .disabled(model.selected == nil)
                 .help(L("Show diff full screen"))
+                .accessibilityLabel(L("Show diff full screen"))
             }
             Button { onExitTerminal() } label: { Image(systemName: "terminal") }
                 .help(L("Back to Terminal"))
+                .accessibilityLabel(L("Back to Terminal"))
         }
         .font(AppFont.caption)
         .buttonStyle(.borderless)
@@ -487,8 +493,10 @@ private struct ChangesDiffBody: View {
                             Spacer()
                             Button { model.hunk = max(0, model.hunk - 1); jump(proxy) } label: { Image(systemName: "chevron.up") }
                                 .disabled(hunks.isEmpty || model.hunk == 0).help(L("Previous change"))
+                                .accessibilityLabel(L("Previous change"))
                             Button { model.hunk = min(hunks.count - 1, model.hunk + 1); jump(proxy) } label: { Image(systemName: "chevron.down") }
                                 .disabled(hunks.isEmpty || model.hunk >= hunks.count - 1).help(L("Next change"))
+                                .accessibilityLabel(L("Next change"))
                             Spacer()
                             Text(model.selected?.area == .staged ? L("Index") : L("Working tree"))
                         }
@@ -625,7 +633,7 @@ private struct ChangesReviewPane: View {
                         }
                         .defaultScrollAnchor(.top)
                         .scrollBounceBehavior(.basedOnSize)
-                        .onChange(of: scrollTarget) { target in
+                        .onChange(of: scrollTarget) { _, target in
                             guard let target else { return }
                             proxy.scrollTo(target, anchor: .top)
                             scrollTarget = nil
@@ -673,8 +681,10 @@ private struct ChangesReviewPane: View {
             Button { model.refresh() } label: { Image(systemName: "arrow.clockwise") }
                 .disabled(model.loading || model.isPerformingAction)
                 .help(L("Refresh"))
+                .accessibilityLabel(L("Refresh"))
             Button { onExitTerminal() } label: { Image(systemName: "terminal") }
                 .help(L("Back to Terminal"))
+                .accessibilityLabel(L("Back to Terminal"))
         }
         .font(AppFont.caption)
         .buttonStyle(.borderless)
@@ -764,11 +774,13 @@ private struct ChangesReviewSection: View {
             } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
                 .disabled(entry.status == "D" || preview?.notice.isEmpty == false)
                 .help(L("Show diff full screen"))
+                .accessibilityLabel(L("Show diff full screen"))
             Button {
                 SourceBrowser.shared.open(path: entry.absolutePath, line: 1)
             } label: { Image(systemName: "text.magnifyingglass") }
                 .disabled(entry.status == "D")
                 .help(L("Open source preview"))
+                .accessibilityLabel(L("Open source preview"))
         }
         .font(AppFont.caption)
         .buttonStyle(.borderless)

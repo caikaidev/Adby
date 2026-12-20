@@ -303,7 +303,7 @@ struct WorktreeChooserPanel: View {
 
     private func rowBackground(isCurrent: Bool, isHovered: Bool, isSelected: Bool) -> Color {
         if isCurrent { return Theme.accent.opacity(0.15) }
-        if isHovered { return Color.primary.opacity(0.05) }
+        if isHovered { return Theme.text.opacity(0.05) }
         if isSelected { return Theme.accent.opacity(0.06) }
         return Color.clear
     }
@@ -466,8 +466,9 @@ struct WorktreeManagementView: View {
             }
             .padding(12)
             Divider()
-            if !terminals.worktreeMessage.isEmpty, terminals.worktrees.isEmpty {
-                Text(terminals.worktreeMessage).foregroundStyle(Theme.secondaryText)
+            if terminals.worktrees.isEmpty, !terminals.worktreeLoading {
+                Text(terminals.worktreeMessage.isEmpty ? L("Choose a Git repository first.") : terminals.worktreeMessage)
+                    .foregroundStyle(Theme.secondaryText)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {

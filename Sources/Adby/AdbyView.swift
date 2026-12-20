@@ -70,7 +70,7 @@ struct AdbyView: View {
             terminals.configure(projectPath: model.projectPath)
             reconcileTerminalsAfterProjectChange()
         }
-        .onChange(of: language.language) { _ in model.languageDidChange() }
+        .onChange(of: language.language) { _, _ in model.languageDidChange() }
         .onReceive(Timer.publish(every: 3, on: .main, in: .common).autoconnect()) { _ in
             model.refreshProcesses()
         }
@@ -103,11 +103,11 @@ struct AdbyView: View {
             configureChanges()
             configureSearch()
         }
-        .onChange(of: model.deviceBindingChange) { change in
+        .onChange(of: model.deviceBindingChange) { _, change in
             if let change { updateTerminalDeviceBinding(change) }
         }
         .onChange(of: layout.mode) { layoutModeChanged() }
-        .onChange(of: model.mirrorVisible) { visible in
+        .onChange(of: model.mirrorVisible) { _, visible in
             // The mirror owns the right-hand region, so showing it (from the
             // toolbar, a script, a reconnect or the rail) returns to Terminal
             // rather than overlapping the diff.
@@ -131,8 +131,8 @@ struct AdbyView: View {
             if layout.mode != .terminal { changes.refresh() }
         }
         .onDisappear { changes.configure(roots: sourceRoots, active: false) }
-        .onChange(of: appearance) { Theme.applyAppearance($0) }
-        .onChange(of: model.runningActionID) { id in
+        .onChange(of: appearance) { _, value in Theme.applyAppearance(value) }
+        .onChange(of: model.runningActionID) { _, id in
             if id != nil { drawerExpanded = true }
         }
         .onChange(of: model.hasTaskFeedback) {
@@ -215,14 +215,8 @@ struct AdbyView: View {
         } drawer: {
             consoleOutput
         }
-        .onChange(of: drawerExpanded) { expanded in
+        .onChange(of: drawerExpanded) { _, expanded in
             if !expanded { terminal.focus() }
-        }
-        .onChange(of: model.hasTaskFeedback) { hasFeedback in
-            if !hasFeedback {
-                drawerExpanded = false
-                terminal.focus()
-            }
         }
     }
 
@@ -327,6 +321,7 @@ struct AdbyView: View {
                     }
                     .buttonStyle(.borderless)
                     .help(L("Stop Script"))
+                    .accessibilityLabel(L("Stop Script"))
                 }
             }
             .padding(.horizontal, 12)
@@ -441,6 +436,7 @@ struct AdbyView: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help(L("More actions"))
+        .accessibilityLabel(L("More actions"))
     }
 
     @ViewBuilder private var projectMenu: some View {
@@ -554,6 +550,7 @@ struct AdbyView: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .help(L("Choose Screenshot Folder"))
+            .accessibilityLabel(L("Choose Screenshot Folder"))
         }
     }
 
@@ -564,6 +561,8 @@ struct AdbyView: View {
                 Text(error).font(AppFont.callout).lineLimit(3).textSelection(.enabled)
                 Button { model.dismissScreenshotFeedback() } label: { Image(systemName: "xmark") }
                     .buttonStyle(.borderless)
+                    .help(L("Dismiss"))
+                    .accessibilityLabel(L("Dismiss"))
             }
             .padding(10)
             .frame(maxWidth: 420, alignment: .leading)
@@ -589,6 +588,7 @@ struct AdbyView: View {
         .buttonStyle(.borderless)
         .semanticControl(id, role: .button, label: help)
         .help(help)
+        .accessibilityLabel(help)
     }
 
     // MARK: Terminal + task drawer
@@ -842,9 +842,10 @@ struct AdbyView: View {
                 .buttonStyle(.borderless)
                 .disabled(model.console.isEmpty)
                 .help(L("Copy task output text"))
+                .accessibilityLabel(L("Copy task output text"))
                 .padding(8)
             }
-            .onChange(of: model.console.count) { _ in
+            .onChange(of: model.console.count) { _, _ in
                 proxy.scrollTo("console-bottom", anchor: .bottom)
             }
         }
@@ -878,6 +879,7 @@ struct AdbyView: View {
             }
             .buttonStyle(.borderless)
             .help(L("Keyboard Shortcuts…"))
+            .accessibilityLabel(L("Keyboard Shortcuts…"))
             diagnosticsMenu
             appearanceMenu
             languageMenu
@@ -906,6 +908,7 @@ struct AdbyView: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help(L("Interface appearance; both light and dark use soft, low-contrast colors"))
+        .accessibilityLabel(L("Interface appearance; both light and dark use soft, low-contrast colors"))
     }
 
     private func appearanceOption(_ title: String, value: String, icon: String) -> some View {
@@ -938,6 +941,7 @@ struct AdbyView: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help(L("Interface language"))
+        .accessibilityLabel(L("Interface language"))
         // Menu items otherwise keep their old titles after a language switch.
         .id(language.language)
     }
@@ -956,6 +960,7 @@ struct AdbyView: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help(L("Diagnostic logs: export a diagnostic bundle and attach it when reporting an issue"))
+        .accessibilityLabel(L("Diagnostic logs: export a diagnostic bundle and attach it when reporting an issue"))
     }
 }
 

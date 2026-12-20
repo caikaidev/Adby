@@ -50,7 +50,7 @@ struct ImageResourceImportView: View {
                 .help(selectedPath)
             }
             Text(scanRoot.isEmpty ? selectedPath : scanRoot)
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Theme.secondaryText)
                 .lineLimit(1).truncationMode(.middle)
                 .help(selectedPath)
             VStack(spacing: 8) {
@@ -59,7 +59,7 @@ struct ImageResourceImportView: View {
                 Button(L("Choose Image…")) { chooseImage() }
             }
             .frame(maxWidth: .infinity).padding(20)
-            .background(targeted ? Color.accentColor.opacity(0.15) : Color.secondary.opacity(0.08))
+            .background(targeted ? Theme.accent.opacity(0.15) : Theme.panel)
             .clipShape(RoundedRectangle(cornerRadius: 10))
             .dropDestination(for: URL.self) { urls, _ in
                 guard !importing, imported == nil else { return false }
@@ -74,7 +74,7 @@ struct ImageResourceImportView: View {
             if loading {
                 ProgressView()
             } else if modules.isEmpty {
-                Text(L("No Android modules found in this directory.")).foregroundStyle(.secondary)
+                Text(L("No Android modules found in this directory.")).foregroundStyle(Theme.secondaryText)
             } else {
                 Picker(L("Module"), selection: $moduleID) {
                     ForEach(modules) { Text($0.name).tag($0.id) }
@@ -84,7 +84,7 @@ struct ImageResourceImportView: View {
                 }
                 TextField(L("Resource Name (without extension)"), text: $name)
                 Text(L("Images are copied unchanged; density selection does not resize them."))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Theme.secondaryText)
             }
             if let imported {
                 Label(L("Image imported successfully."), systemImage: "checkmark.circle")

@@ -67,6 +67,7 @@ struct ACPConnectionView: View {
                 }
                 .buttonStyle(.borderless)
                 .help(L("Session History…"))
+                .accessibilityLabel(L("Session History…"))
                 agentPicker
                 Spacer(minLength: 8)
                 if canCheckThisChange { checkThisChangeButton }
@@ -207,6 +208,7 @@ struct ACPConnectionView: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help(L("Agent configuration"))
+        .accessibilityLabel(L("Agent configuration"))
     }
 
     private func configMenu(_ option: ACPSessionConfigOption) -> some View {
@@ -290,6 +292,7 @@ struct ACPConnectionView: View {
             }
             .buttonStyle(.borderless)
             .help(L("Copy error details"))
+            .accessibilityLabel(L("Copy error details"))
             Button {
                 acp.dismissError()
             } label: {
@@ -297,6 +300,7 @@ struct ACPConnectionView: View {
             }
             .buttonStyle(.borderless)
             .help(L("Dismiss"))
+            .accessibilityLabel(L("Dismiss"))
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
@@ -475,6 +479,9 @@ struct ACPConnectionView: View {
                 .help(acp.isCancelling
                     ? L("Cancelling…")
                     : acp.isPrompting ? L("Cancel") : L("Send"))
+                .accessibilityLabel(acp.isCancelling
+                    ? L("Cancelling…")
+                    : acp.isPrompting ? L("Cancel") : L("Send"))
             }
         }
         .padding(8)
@@ -537,6 +544,8 @@ struct ACPConnectionView: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(Theme.secondaryText)
+            .help(L("Delete"))
+            .accessibilityLabel(L("Delete"))
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
@@ -565,6 +574,7 @@ struct ACPConnectionView: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help(L("Commands: /new, /model, /mode, /sessions, /exit"))
+        .accessibilityLabel(L("Commands: /new, /model, /mode, /sessions, /exit"))
     }
 
     private func attachFiles() {
@@ -817,6 +827,7 @@ struct ACPConnectionView: View {
                 }
                 .buttonStyle(.borderless)
                 .help(L("Refresh"))
+                .accessibilityLabel(L("Refresh"))
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)

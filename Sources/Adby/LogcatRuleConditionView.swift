@@ -25,10 +25,10 @@ struct LogcatRuleConditionView: View {
                 ForEach(LogcatRuleCondition.Operation.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             Text(L("Equals is case-sensitive. Contains is case-insensitive. Regex is case-insensitive by default; (?-i) disables it."))
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Theme.secondaryText)
             Text(L("Value"))
             TextEditor(text: $draft.condition.value).font(.system(.body, design: .monospaced))
-                .frame(height: 75).border(Color.secondary.opacity(0.3))
+                .frame(height: 75).border(Theme.separator)
             if draft.append {
                 Picker(L("Base Rule"), selection: $draft.targetID) {
                     Text(L("Select an existing Base Rule.")).tag(nil as UUID?)
@@ -46,7 +46,7 @@ struct LogcatRuleConditionView: View {
                 Toggle(L("Enable Base Rules on save"), isOn: $draft.enableBaseRules)
             }
             Text(willApply ? L("This rule will apply after saving.") : L("This rule will not apply until both the rule and Base Rules are enabled."))
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Theme.secondaryText)
             Text(L("Condition Preview")).font(.headline)
             Text((try? draft.condition.query()) ?? L("Invalid")).textSelection(.enabled)
                 .font(.system(.caption, design: .monospaced))

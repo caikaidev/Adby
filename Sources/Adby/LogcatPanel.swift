@@ -79,7 +79,7 @@ struct LogcatPanel: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .clipped()
         .onAppear { restoreColumns() }
-        .onChange(of: formatRaw) { _ in
+        .onChange(of: formatRaw) { _, _ in
             if columnsData.isEmpty { columns = format == .compact ? LogcatColumn.compactDefaults : LogcatColumn.standardDefaults }
         }
         .sheet(isPresented: $showRulesEditor) {
@@ -111,7 +111,7 @@ struct LogcatPanel: View {
                     Text(L("%@ (project config)", model.selectedPackageName)).tag(model.selectedPackageName)
                 }
                 ForEach(model.installedApps.filter { !debugOnly || $0.debuggable == true || $0.name == model.selectedPackageName }) { app in
-                    Text(app.name + (app.debuggable == true ? "  · Debug" : (app.debuggable == nil ? "  · " + L("Unknown") : ""))).tag(app.name)
+                    Text(app.name + (app.debuggable == true ? "  · " + L("Debug") : (app.debuggable == nil ? "  · " + L("Unknown") : ""))).tag(app.name)
                 }
             }
             .labelsHidden().frame(minWidth: 90, maxWidth: .infinity).help(model.packageMessage)
@@ -139,6 +139,7 @@ struct LogcatPanel: View {
                 .menuStyle(.borderlessButton).fixedSize()
                 .disabled(!onlyApp || model.appProcesses.isEmpty)
                 .help(selectedProcessName.isEmpty ? L("Process: All") : L("Process: %@", selectedProcessName))
+                .accessibilityLabel(selectedProcessName.isEmpty ? L("Process: All") : L("Process: %@", selectedProcessName))
             iconButton("arrow.down.to.line", active: autoScroll && frozenEntries == nil, help: L("Scroll to Bottom and Follow Latest Logs"),
                        id: ControlID.logcatFollow) {
                 autoScroll = true
@@ -148,6 +149,7 @@ struct LogcatPanel: View {
                     .frame(width: 18, height: 18).foregroundStyle(frozenEntries == nil ? Theme.text : Theme.warning)
             }.buttonStyle(.borderless)
                 .accessibilityIdentifier(ControlID.logcatFreeze)
+                .accessibilityLabel(frozenEntries == nil ? L("Pause the display: logs keep arriving; filters still apply to the paused snapshot") : L("Resume: restore live updates"))
                 .help(frozenEntries == nil ? L("Pause the display: logs keep arriving; filters still apply to the paused snapshot") : L("Resume: restore live updates"))
             iconButton("trash", help: L("Clear the UI buffer; does not run adb logcat -c"), id: ControlID.logcatClear) { model.clearLogs(); frozenEntries = nil }
             iconButton("doc.on.doc", help: L("Copy the filtered logs"), id: ControlID.logcatCopy) { copyLogs(visibleLogs) }
@@ -158,6 +160,7 @@ struct LogcatPanel: View {
             } label: { Image(systemName: "ellipsis.circle") }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 .help(L("Debuggable Only: the app list shows only debuggable packages · App Only: show only logs from the selected app"))
+                .accessibilityLabel(L("Debuggable Only: the app list shows only debuggable packages · App Only: show only logs from the selected app"))
         }
         .font(AppFont.callout).padding(.horizontal, 10).frame(height: 34)
     }
@@ -194,6 +197,7 @@ struct LogcatPanel: View {
         } label: { Image(systemName: "tablecells") }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .help(L("Format, columns, font size, Soft-Wrap, buffer capacity, and export"))
+            .accessibilityLabel(L("Format, columns, font size, Soft-Wrap, buffer capacity, and export"))
     }
 
     private func searchRow(_ suggestions: @escaping (LogcatCompletionToken) -> [String]) -> some View {
@@ -201,6 +205,7 @@ struct LogcatPanel: View {
             baseRulesMenu
             Button { showHistory.toggle() } label: { Image(systemName: "clock.arrow.circlepath") }
                 .buttonStyle(.borderless).help(L("Query History and Favorites"))
+                .accessibilityLabel(L("Query History and Favorites"))
                 .popover(isPresented: $showHistory, arrowEdge: .bottom) { historyPopover }
             Button {
                 showHistory = false
@@ -210,6 +215,7 @@ struct LogcatPanel: View {
                 .buttonStyle(.plain)
                 .keyboardShortcut("f", modifiers: .command)
                 .help(L("Focus Logcat Search (⌘F)"))
+                .accessibilityLabel(L("Focus Logcat Search (⌘F)"))
             LogcatQueryEditor(text: Binding(get: { search }, set: { search = $0; applySearch($0) }),
                               placeholder: L("Search text, or tag:  tag~:regex  -message:  level:W  package:mine  is:crash"),
                               suggestionProvider: suggestions, onSubmit: submitSearch,
@@ -219,9 +225,11 @@ struct LogcatPanel: View {
             if !search.isEmpty {
                 Button { search = ""; query = .empty; queryInput = .valid } label: { Image(systemName: "xmark.circle.fill") }
                     .buttonStyle(.borderless).help(L("Clear search"))
+                    .accessibilityLabel(L("Clear search"))
             }
             Button { showQueryHelp.toggle() } label: { Image(systemName: "questionmark.circle") }
                 .buttonStyle(.borderless).help(L("Filter syntax (compatible with Android Studio Logcat)"))
+                .accessibilityLabel(L("Filter syntax (compatible with Android Studio Logcat)"))
                 .popover(isPresented: $showQueryHelp, arrowEdge: .bottom) { queryHelp }
         }
         .padding(.horizontal, 10).padding(.bottom, 7)
@@ -270,9 +278,9 @@ struct LogcatPanel: View {
                                 }.buttonStyle(.plain)
                                 Button { history.toggleFavorite(item.id) } label: {
                                     Image(systemName: item.isFavorite ? "star.fill" : "star").foregroundStyle(item.isFavorite ? Theme.warning : Theme.secondaryText)
-                                }.buttonStyle(.borderless).help(L("Favorite"))
+                                }.buttonStyle(.borderless).help(L("Favorite")).accessibilityLabel(L("Favorite"))
                                 Button { history.delete(item.id) } label: { Image(systemName: "trash") }
-                                    .buttonStyle(.borderless).help(L("Delete"))
+                                    .buttonStyle(.borderless).help(L("Delete")).accessibilityLabel(L("Delete"))
                             }.padding(.horizontal, 10).padding(.vertical, 7)
                             Divider()
                         }
@@ -298,6 +306,7 @@ struct LogcatPanel: View {
         } label: { Image(systemName: compiled.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill") }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .help(compiled.isEmpty ? L("Base Rules: not active") : L("Base Rules active: %@", compiled.activeNames.joined(separator: " · ")))
+            .accessibilityLabel(compiled.isEmpty ? L("Base Rules: not active") : L("Base Rules active: %@", compiled.activeNames.joined(separator: " · ")))
     }
 
     private var queryHelp: some View {
@@ -330,7 +339,7 @@ struct LogcatPanel: View {
                      + (model.droppedLogLines > 0 ? " · " + L("Dropped (high volume): %@", model.droppedLogLines) : ""))
             }
             Spacer(minLength: 6)
-            Text(verbatim: !model.selectedDeviceReady && !model.selectedSerial.isEmpty ? "○ Disconnected" : (model.isLogcatRunning ? "● Live" : "○ Paused"))
+            Text(!model.selectedDeviceReady && !model.selectedSerial.isEmpty ? "○ " + L("Disconnected") : (model.isLogcatRunning ? "● " + L("Live") : "○ " + L("Paused")))
                 .foregroundStyle(model.isLogcatRunning ? Theme.success : Theme.secondaryText)
         }.lineLimit(1).font(AppFont.caption).foregroundStyle(Theme.secondaryText).padding(.horizontal, 10).padding(.vertical, 5)
     }
@@ -424,7 +433,7 @@ struct LogcatPanel: View {
     private func iconButton(_ symbol: String, active: Bool = false, help: String, id: String? = nil,
                              action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: symbol).frame(width: 18, height: 18).foregroundStyle(active ? Theme.accent : Theme.text) }
-            .buttonStyle(.borderless).semanticControl(id, role: .button, label: help).help(help)
+            .buttonStyle(.borderless).semanticControl(id, role: .button, label: help).help(help).accessibilityLabel(help)
     }
 
     private func copyLogs(_ logs: [LogcatEntry]) {

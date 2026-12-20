@@ -77,7 +77,7 @@ private struct SemanticControlModifier: ViewModifier {
             .background(GeometryReader { proxy in
                 Color.clear
                     .onAppear { update(proxy) }
-                    .onChange(of: proxy.size) { _ in update(proxy) }
+                    .onChange(of: proxy.size) { _, _ in update(proxy) }
             })
             .onDisappear { SemanticRegistry.shared.unregister(scope: scope, identifier: identifier) }
     }
