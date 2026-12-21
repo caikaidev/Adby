@@ -24,6 +24,21 @@ jobs:
       - name: Build release binary
         run: swift build -c release
 
+      - name: Import signing certificate
+        env:
+          CERT_B64: ${{ secrets.SIGNING_CERT_P12_BASE64 }}
+          CERT_PW: ${{ secrets.SIGNING_CERT_PASSWORD }}
+        run: |
+          if [ -n "$CERT_B64" ]; then
+            echo "$CERT_B64" | base64 -d > /tmp/signing.p12
+            security create-keychain -p ci-temp /tmp/ci.keychain-db
+            security unlock-keychain -p ci-temp /tmp/ci.keychain-db
+            security import /tmp/signing.p12 -k /tmp/ci.keychain-db -P "$CERT_PW" -A
+            security list-keychains -d user -s /tmp/ci.keychain-db login.keychain-db
+            security find-identity -p codesigning /tmp/ci.keychain-db
+            rm /tmp/signing.p12
+          fi
+
       - name: Bundle Adby.app
         run: |
           BIN_DIR=$(swift build -c release --show-bin-path)
@@ -53,7 +68,12 @@ jobs:
           </dict>
           </plist>
           PLIST
-          codesign --force --deep --sign - "$APP"
+          if security find-identity -p codesigning /tmp/ci.keychain-db 2>/dev/null | grep -q "Adby Release Signing"; then
+            codesign --force --deep --keychain /tmp/ci.keychain-db --sign "Adby Release Signing" "$APP"
+          else
+            codesign --force --deep --sign - "$APP"
+          fi
+          codesign -dvv "$APP" 2>&1 | grep -E "Authority|Identifier|Signature" || true
           ditto -c -k --keepParent "$APP" dist/Adby-macos.zip
           ls -lh dist/
 
