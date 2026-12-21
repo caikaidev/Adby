@@ -32,6 +32,8 @@ jobs:
           cp "$BIN_DIR/Adby" "$APP/Contents/MacOS/Adby"
           # SwiftPM resource bundles sit next to the binary; ship them inside the app
           cp -R "$BIN_DIR"/*.bundle "$APP/Contents/MacOS/"
+          cp -R "$BIN_DIR"/*.bundle "$APP/Contents/Resources/"
+          ls "$APP/Contents/MacOS/" "$APP/Contents/Resources/"
           cp Assets/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
           cat > "$APP/Contents/Info.plist" <<'PLIST'
           <?xml version="1.0" encoding="UTF-8"?>
@@ -58,7 +60,7 @@ jobs:
       - name: Smoke launch
         run: |
           open dist/Adby.app
-          sleep 8
+          sleep 15
           pgrep -x Adby || { echo "Adby crashed on launch"; ls ~/Library/Logs/DiagnosticReports/ | tail; exit 1; }
           pkill -x Adby || true
 
