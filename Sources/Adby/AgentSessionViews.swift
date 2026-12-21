@@ -21,7 +21,7 @@ struct AgentWindowView: View {
         }
         .id(language.language)
         .onAppear { syncWithMainProject() }
-        .onChange(of: model.projectPath) { _ in syncWithMainProject() }
+        .onChange(of: model.projectPath) { _, _ in syncWithMainProject() }
     }
 
     /// The store tracks the main project (entry identity, worktree cleanup) and

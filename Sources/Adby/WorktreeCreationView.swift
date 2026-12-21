@@ -456,7 +456,7 @@ private struct HighlightedText: View {
             }
             result = result + Text(verbatim: String(text[range]))
                 .fontWeight(.bold)
-                .foregroundColor(Theme.accent)
+                .foregroundStyle(Theme.accent)
             cursor = range.upperBound
         }
         if cursor < text.endIndex {

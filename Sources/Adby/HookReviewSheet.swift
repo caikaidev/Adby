@@ -78,7 +78,7 @@ struct HookReviewSheet: View {
                     .id("hook-output-end")
             }
             .background(Theme.panel)
-            .onChange(of: session.output) { _ in
+            .onChange(of: session.output) { _, _ in
                 guard session.isRunning else { return }
                 proxy.scrollTo("hook-output-end", anchor: .bottom)
             }

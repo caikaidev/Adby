@@ -29,6 +29,18 @@ enum InspectorPane {
         }
 
         var body: some View {
+            ViewThatFits(in: .horizontal) {
+                toolbarContent
+                ScrollView(.horizontal) {
+                    toolbarContent.fixedSize(horizontal: true, vertical: false)
+                }
+                .scrollIndicators(.hidden)
+                .frame(height: 38)
+            }
+            .background(Theme.panel)
+        }
+
+        private var toolbarContent: some View {
             HStack(spacing: 10) {
                 Button(action: capture) {
                     HStack(spacing: 6) {
@@ -67,7 +79,6 @@ enum InspectorPane {
             .lineLimit(1)
             .padding(.horizontal, 12)
             .frame(height: 38)
-            .background(Theme.panel)
         }
     }
 
@@ -579,7 +590,7 @@ struct InspectorSidebar: View {
         }
         .background(Theme.canvas)
         .sheet(item: sheetDraft) { _ in AnnotationEditor(inspector: inspector) }
-        .onChange(of: inspector.draft?.id) { id in
+        .onChange(of: inspector.draft?.id) { _, id in
             if id != nil, inspector.draft?.presentation == .sheet { tab = .review }
         }
     }

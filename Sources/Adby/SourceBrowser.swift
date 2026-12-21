@@ -300,7 +300,7 @@ private struct SourceBrowserView: View {
                 Button(L("Refresh")) { model.search(forceRefresh: true) }
             }
             Text(L("Searches file names (extension ignored) and content together. Name-matched files are listed once."))
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Theme.secondaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
             HSplitView {
                 resultsList.frame(minWidth: 300, idealWidth: 420)
@@ -317,7 +317,7 @@ private struct SourceBrowserView: View {
                         Button(L("Open Externally")) { model.openExternally() }
                             .help(L("Configured editors can use {line}. Default Open does not guarantee a line number."))
                     }.disabled(model.path.isEmpty)
-                    if !model.previewStatus.isEmpty { Text(model.previewStatus).foregroundStyle(.secondary) }
+                    if !model.previewStatus.isEmpty { Text(model.previewStatus).foregroundStyle(Theme.secondaryText) }
                     SourceTextView(text: model.text, tokens: model.tokens, line: model.line, revision: model.revision,
                                    query: model.query, onReady: { model.preview = $0 })
                 }.frame(minWidth: 400)
@@ -329,14 +329,14 @@ private struct SourceBrowserView: View {
                         .font(.caption)
                         .padding(.horizontal, 6)
                         .frame(height: 18)
-                        .background(Color(nsColor: .controlBackgroundColor), in: Capsule())
+                        .background(Theme.panel, in: Capsule())
                         .help(L("Search scope: %@", model.scopeLabel))
                 }
                 Text(model.status).font(.caption).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .padding(12)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(Theme.canvas)
         .onChange(of: model.queryFocusRequest, initial: true) {
             if model.isOpen && model.queryFocusRequest > 0 { queryFocused = true }
         }
@@ -351,9 +351,9 @@ private struct SourceBrowserView: View {
     @ViewBuilder private var resultsList: some View {
         if model.results.hits.isEmpty {
             VStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(.secondary)
+                Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(Theme.secondaryText)
                 Text(model.isSearching ? L("Searching…") : L("No results"))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.secondaryText)
                 if model.query.isEmpty {
                     Text(L("Type to search file names and content"))
                         .font(.caption).foregroundStyle(.tertiary)
@@ -391,13 +391,13 @@ private struct SourceBrowserView: View {
             resultLabel(hit).frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(.plain)
-        .listRowBackground(isSelected(hit) ? Color.accentColor.opacity(0.16) : Color.clear)
+        .listRowBackground(isSelected(hit) ? Theme.accent.opacity(0.16) : Color.clear)
     }
 
     private func sectionHeader(_ title: String, count: Int) -> some View {
         HStack(spacing: 5) {
             Text(title)
-            Text("\(count)").monospacedDigit().foregroundStyle(.secondary)
+            Text("\(count)").monospacedDigit().foregroundStyle(Theme.secondaryText)
         }.font(.caption.weight(.semibold))
     }
 
@@ -414,7 +414,7 @@ private struct SourceBrowserView: View {
         let file = URL(fileURLWithPath: hit.path)
         HStack(alignment: .top, spacing: 8) {
             RoundedRectangle(cornerRadius: 1.5)
-                .fill(isSelected(hit) ? Color.accentColor : Color.clear)
+                .fill(isSelected(hit) ? Theme.accent : Color.clear)
                 .frame(width: 3)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
@@ -425,8 +425,8 @@ private struct SourceBrowserView: View {
                         Text("\(hit.line)")
                             .font(.system(size: 10, weight: .semibold, design: .monospaced))
                             .padding(.horizontal, 5).padding(.vertical, 1)
-                            .background(Capsule().fill(Color.accentColor.opacity(0.16)))
-                            .foregroundStyle(Color.accentColor)
+                            .background(Capsule().fill(Theme.accent.opacity(0.16)))
+                            .foregroundStyle(Theme.accent)
                     }
                     Spacer(minLength: 0)
                 }
@@ -434,13 +434,13 @@ private struct SourceBrowserView: View {
                 if !parent.isEmpty {
                     Text(parent)
                         .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.secondaryText)
                         .lineLimit(1).truncationMode(.head)
                 }
                 if !hit.preview.isEmpty {
                     Text(highlighted(hit.preview, query: model.query))
                         .font(.system(.caption, design: .monospaced))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.secondaryText)
                         .lineLimit(2).truncationMode(.tail)
                 }
             }
@@ -461,7 +461,7 @@ private struct SourceBrowserView: View {
         while matches < 50, let range = remaining.range(of: needle, options: [.caseInsensitive]) {
             result += AttributedString(String(remaining[..<range.lowerBound]))
             var match = AttributedString(String(remaining[range]))
-            match.backgroundColor = Color.yellow.opacity(0.38)
+            match.backgroundColor = Color(nsColor: Theme.NS.logMatch)
             match.inlinePresentationIntent = .stronglyEmphasized
             result += match
             remaining = remaining[range.upperBound...]

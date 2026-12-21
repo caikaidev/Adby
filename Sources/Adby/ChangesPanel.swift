@@ -607,8 +607,10 @@ struct ChangesDiffContent: View {
                             Spacer()
                             Button { hunk = max(0, hunk - 1); jump(proxy) } label: { Image(systemName: "chevron.up") }
                                 .disabled(hunks.isEmpty || hunk == 0).help(L("Previous change"))
+                                .accessibilityLabel(L("Previous change"))
                             Button { hunk = min(hunks.count - 1, hunk + 1); jump(proxy) } label: { Image(systemName: "chevron.down") }
                                 .disabled(hunks.isEmpty || hunk >= hunks.count - 1).help(L("Next change"))
+                                .accessibilityLabel(L("Next change"))
                             Spacer()
                             Text(model.selected?.area == .staged ? L("Index") : L("Working tree"))
                         }.font(.caption).padding(6)
@@ -638,7 +640,7 @@ struct ChangesDiffContent: View {
     @ViewBuilder private func diffRow(_ row: GitChanges.Row, width: CGFloat) -> some View {
         if row.header {
             Text(row.oldText).font(.system(size: 11, design: .monospaced))
-                .foregroundStyle(.secondary).padding(.vertical, 4)
+                .foregroundStyle(Theme.secondaryText).padding(.vertical, 4)
                 .frame(width: width, alignment: .leading).background(Theme.accent.opacity(0.12))
         } else {
             HStack(alignment: .top, spacing: 0) {
@@ -651,7 +653,7 @@ struct ChangesDiffContent: View {
     }
     private func cell(line: Int?, text: String, other: String, changed: Bool, color: Color, width: CGFloat) -> some View {
         HStack(alignment: .top, spacing: 5) {
-            Text(line.map(String.init) ?? "").foregroundStyle(.secondary).frame(width: 38, alignment: .trailing)
+            Text(line.map(String.init) ?? "").foregroundStyle(Theme.secondaryText).frame(width: 38, alignment: .trailing)
             Text(highlight(text, other: other, changed: changed, color: color))
                 .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
         }

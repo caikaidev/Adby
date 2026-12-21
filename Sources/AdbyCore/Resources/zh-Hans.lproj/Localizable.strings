@@ -1228,3 +1228,7 @@
 "The agent is waiting for your approval; the design review is in the composer and can be sent after you answer the permission card." = "代理正在等待你的批准；走查已填入发送框，回答权限卡片后即可发送。";
 "The agent is waiting for your answer; the re-check summary was not placed in the composer." = "代理正在等待你的回答；复检摘要未填入发送框。";
 "The agent is waiting for your approval; the re-check summary is in the composer." = "代理正在等待你的批准；复检摘要已填入发送框。";
+"Debug" = "可调试";
+"Disconnected" = "已断开";
+"Live" = "实时";
+"Paused" = "已暂停";

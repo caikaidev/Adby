@@ -48,6 +48,7 @@ struct SessionTabStrip: View {
             .buttonStyle(.borderless)
             .disabled(!terminals.canAdd)
             .help(L("New Terminal"))
+            .accessibilityLabel(L("New Terminal"))
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 8)
@@ -103,6 +104,7 @@ struct WorkspaceViewBar: View {
                     }
                     .buttonStyle(.borderless)
                     .help(L("Device, project or prompt settings changed: restart this terminal to use the current settings"))
+                    .accessibilityLabel(L("Restart Terminal"))
                 }
                 editorButton(width: geo.size.width)
                 terminalMenu
@@ -167,6 +169,7 @@ struct WorkspaceViewBar: View {
         .buttonStyle(.plain)
         .disabled(!available)
         .help(available ? L("Open %@ in VS Code", directory) : L("VS Code is not installed."))
+        .accessibilityLabel(L("VS Code"))
     }
 
     @ViewBuilder private var editorIcon: some View {
@@ -225,6 +228,7 @@ struct WorkspaceViewBar: View {
         .buttonStyle(.plain)
         .help(model.mirrorVisible ? L("Hide Mirror")
               : L("Show the device screen in a column on the right; click, drag, scroll and type to control it"))
+        .accessibilityLabel(model.mirrorVisible ? L("Hide Mirror") : L("Mirror"))
     }
 
     private var terminalMenu: some View {
@@ -262,6 +266,7 @@ struct WorkspaceViewBar: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help(L("Terminal actions and settings"))
+        .accessibilityLabel(L("Terminal actions and settings"))
         .popover(isPresented: $worktreeSwitcherVisible, arrowEdge: .bottom) {
             WorktreeChooserPanel(
                 projectName: switcherProjectName,
@@ -319,6 +324,7 @@ struct TaskResultBar: View {
                 Spacer(minLength: 0)
                 Button(L("Stop")) { model.cancelAction() }
                     .buttonStyle(.borderless)
+                    .fixedSize()
             } else if let result = model.lastTaskResult {
                 Image(systemName: result.succeeded ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                     .foregroundStyle(result.succeeded ? Theme.success : Theme.warning)
@@ -329,13 +335,19 @@ struct TaskResultBar: View {
                 Text("·").foregroundStyle(Theme.secondaryText)
                 Text(result.succeeded ? L("Succeeded") : L("Failed"))
                     .foregroundStyle(result.succeeded ? Theme.success : Theme.warning)
+                    .lineLimit(1)
+                    .fixedSize()
                 Text(result.elapsed).foregroundStyle(Theme.secondaryText)
+                    .lineLimit(1)
+                    .fixedSize()
                 Spacer(minLength: 0)
                 Button(expanded ? L("Hide Output") : L("View Output")) { expanded.toggle() }
                     .buttonStyle(.borderless)
+                    .fixedSize()
                 Button { onDismiss() } label: { Image(systemName: "xmark") }
                     .buttonStyle(.borderless)
                     .help(L("Dismiss task result"))
+                    .accessibilityLabel(L("Dismiss task result"))
             }
         }
         .font(AppFont.caption)
