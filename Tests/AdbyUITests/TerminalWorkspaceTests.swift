@@ -267,7 +267,8 @@ final class TerminalWorkspaceTests: XCTestCase {
         XCTAssertEqual(workspace.sessions.count, 1)
         XCTAssertTrue(workspace.active === second)
         let lastView = try XCTUnwrap(second.container.subviews.first as? LocalProcessTerminalView)
-        second.send("exit\r")
+        // A bare `exit` returns the last status from the user's login dotfiles.
+        second.send("exit 0\r")
         try await waitForExit(second)
         XCTAssertEqual(workspace.sessions.count, 1)
         XCTAssertTrue(second.hasStarted)
