@@ -28,18 +28,17 @@ enum TerminalFontChoice: String, CaseIterable {
 }
 
 enum TerminalFonts {
-    static var resourceBundle: Bundle {
-        // Packaged apps keep SwiftPM bundles in Contents/Resources.
-        if let url = Bundle.main.url(forResource: "Adby_Adby", withExtension: "bundle"),
-           let bundle = Bundle(url: url) { return bundle }
-        return Bundle.module
+    private final class BundleAnchor {}
+
+    static var resourceBundle: Bundle? {
+        ResourceBundleLocator.bundle(named: "Adby_Adby", anchor: BundleAnchor.self)
     }
 
     static let families = ["JetBrainsMono", "Hack"]
     static let styles = ["Regular", "Bold", "Italic", "BoldItalic"]
 
     static func url(family: String, style: String) -> URL? {
-        resourceBundle.url(forResource: "\(family)-\(style)", withExtension: "ttf",
+        resourceBundle?.url(forResource: "\(family)-\(style)", withExtension: "ttf",
                            subdirectory: "Fonts/\(family)")
     }
 

@@ -173,16 +173,22 @@ final class ScreenshotTests: XCTestCase {
                 let window = NSWindow(contentRect: host.frame, styleMask: [.titled],
                                       backing: .buffered, defer: false)
                 window.isReleasedWhenClosed = false
+                // Pin the backing color space; otherwise the cached pixels follow whatever
+                // display profile is attached (wide-gamut monitors shift sRGB 0.1 red to 0).
+                window.colorSpace = .sRGB
                 window.contentView = host
                 defer { window.close() }
                 host.layoutSubtreeIfNeeded()
                 let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
                 host.cacheDisplay(in: host.bounds, to: bitmap)
                 XCTAssertGreaterThan(bitmap.pixelsWide, 0)
-                let center = try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide / 2,
-                    y: bitmap.pixelsHigh / 2)?.usingColorSpace(.deviceRGB))
-                XCTAssertEqual(center.blueComponent, 0.9, accuracy: 0.03)
+                XCTAssertEqual(bitmap.colorSpace, .sRGB)
+                // colorAt tags the color as generic RGB even though the values are sRGB,
+                // so read the components as-is instead of converting them again.
+                let center = try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2))
                 XCTAssertEqual(center.redComponent, 0.1, accuracy: 0.03)
+                XCTAssertEqual(center.greenComponent, 0.4, accuracy: 0.03)
+                XCTAssertEqual(center.blueComponent, 0.9, accuracy: 0.03)
                 if width < height, let path = ProcessInfo.processInfo.environment["ADBY_SCREENSHOT_PREVIEW_IMAGE"] {
                     try reviewFixturePNG(bitmap).write(to: URL(fileURLWithPath: path))
                 }

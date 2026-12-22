@@ -17,7 +17,7 @@ final class TerminalFontTests: XCTestCase {
                 XCTAssertEqual(name, "\(family)-\(style)")
             }
             let license = family == "Hack" ? "LICENSE.md" : "OFL.txt"
-            let url = try XCTUnwrap(TerminalFonts.resourceBundle.url(
+            let url = try XCTUnwrap(TerminalFonts.resourceBundle?.url(
                 forResource: license, withExtension: nil, subdirectory: "Fonts/\(family)"))
             XCTAssertTrue(try String(contentsOf: url).contains("Copyright"))
         }

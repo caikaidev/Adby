@@ -82,18 +82,16 @@ public final class Localization: @unchecked Sendable {
 
     public static func loadTable(_ language: AppLanguage) -> [String: String] {
         guard language != .english, language != .system,
-              let url = resourceBundle.url(forResource: "Localizable", withExtension: "strings",
+              let url = resourceBundle?.url(forResource: "Localizable", withExtension: "strings",
                                           subdirectory: nil, localization: language.rawValue),
               let dict = NSDictionary(contentsOf: url) as? [String: String] else { return [:] }
         return dict
     }
 
-    private static var resourceBundle: Bundle {
-        if let url = Bundle.main.url(forResource: "Adby_AdbyCore", withExtension: "bundle"),
-           let bundle = Bundle(url: url) {
-            return bundle
-        }
-        return Bundle.module
+    private final class BundleAnchor {}
+
+    private static var resourceBundle: Bundle? {
+        ResourceBundleLocator.bundle(named: "Adby_AdbyCore", anchor: BundleAnchor.self)
     }
 
     public func string(_ key: String) -> String {

@@ -21,6 +21,10 @@ pkill -f "adby-accept/AdbyAcceptance" 2>/dev/null
 sleep 0.5
 rm -rf "$ROOT"; mkdir -p "$ROOT/home" "$ROOT/proj/app" "$ROOT/nogit" "$ROOT/vanished"
 cp "$BIN_SRC" "$BIN"
+# A bare binary finds its SwiftPM resource bundles next to the executable.
+for resource in "$(dirname "$BIN_SRC")"/Adby_*.bundle; do
+  [ -d "$resource" ] && cp -R "$resource" "$ROOT/"
+done
 export HOME="$ROOT/home"
 export CFFIXED_USER_HOME="$ROOT/home"
 unset XDG_CONFIG_HOME
@@ -43,8 +47,11 @@ say "app pid $APP_PID, socket ready"
 # --- A: open on Changes -------------------------------------------------
 out=$("$BIN" open "$ROOT/proj" --page changes --json 2>"$ROOT/err"); code=$?
 printf '%s' "$out" >"$ROOT/a.json"
-if [ $code -eq 0 ] && [ "$(jget "$ROOT/a.json" "d['result']['pageApplied']")" = changes ]; then
-  ok "A open --page changes (exit 0, pageApplied changes)"
+# Changes opens beside the terminal (split) when the window is wide enough,
+# and as the exclusive diff otherwise; both mean the request was applied.
+A_APPLIED=$(jget "$ROOT/a.json" "d['result']['pageApplied']")
+if [ $code -eq 0 ] && { [ "$A_APPLIED" = changes ] || [ "$A_APPLIED" = split ]; }; then
+  ok "A open --page changes (exit 0, pageApplied $A_APPLIED)"
 else bad "A exit=$code out=$out err=$(cat "$ROOT/err")"; fi
 
 # --- B: new tab, cwd, command ------------------------------------------
@@ -153,8 +160,9 @@ else bad "N exit=$code list=$LIST"; fi
 kill "$APP_PID" 2>/dev/null
 for _ in $(seq 1 100); do [ ! -S "$SOCK" ] && break; sleep 0.1; done
 "$BIN" open "$ROOT/proj" --page changes --json >"$ROOT/d.json" 2>"$ROOT/err"; code=$?
-if [ $code -eq 0 ] && [ "$(jget "$ROOT/d.json" "d['result']['pageApplied']")" = changes ]; then
-  ok "D CLI launched the app and applied the request"
+D_APPLIED=$(jget "$ROOT/d.json" "d['result']['pageApplied']")
+if [ $code -eq 0 ] && { [ "$D_APPLIED" = changes ] || [ "$D_APPLIED" = split ]; }; then
+  ok "D CLI launched the app and applied the request (pageApplied $D_APPLIED)"
 else bad "D exit=$code out=$(cat "$ROOT/d.json") err=$(cat "$ROOT/err")"; fi
 
 # --- I/J: seam ----------------------------------------------------------
