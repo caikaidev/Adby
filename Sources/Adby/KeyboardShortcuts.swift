@@ -237,14 +237,23 @@ struct KeyboardShortcutsView: View {
     @ObservedObject var model: AdbyModel
     @EnvironmentObject private var language: LanguageSettings
 
+    /// Tall enough to show every row; a list taller than the screen scrolls
+    /// with a visible scroller instead of running past the bottom edge.
+    private func windowHeight(rows: Int) -> CGFloat {
+        let content = 250 + CGFloat(rows) * 34
+        let screen = (NSScreen.main?.visibleFrame.height ?? 800) - 80
+        return max(440, min(content, screen))
+    }
+
     var body: some View {
+        let commands = model.shortcutCommands(openInspector: {})
         VStack(alignment: .leading, spacing: 16) {
             Text(L("Keyboard Shortcuts")).font(.title2)
             Text(L("Shortcuts only work while Adby has focus. Click Record, then press a key combination. Escape cancels."))
                 .foregroundStyle(.secondary)
             ScrollView {
                 VStack(spacing: 12) {
-                    ForEach(model.shortcutCommands(openInspector: {})) { command in
+                    ForEach(commands) { command in
                         HStack {
                             Text(command.title)
                             Spacer()
@@ -258,7 +267,9 @@ struct KeyboardShortcutsView: View {
                         }
                     }
                 }
+                .padding(.trailing, 14)
             }
+            .scrollIndicators(.visible)
             if let error = shortcuts.error { Text(error).foregroundStyle(Theme.danger) }
             Text(L("Use Command plus a letter or number, optionally with Shift, Option or Control."))
                 .font(.caption).foregroundStyle(.secondary)
@@ -271,7 +282,7 @@ struct KeyboardShortcutsView: View {
             }
         }
         .padding(24)
-        .frame(width: 580, height: 440)
+        .frame(width: 580, height: windowHeight(rows: commands.count))
         .id(language.language)
         .onDisappear { shortcuts.cancelRecording() }
     }

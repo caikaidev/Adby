@@ -268,7 +268,8 @@ acceptance build runs as `AdbyAcceptance`, so it owns a separate defaults
 domain):
 
 - A. `adby open ~/proj --page changes --json` → app front, Changes visible,
-  exit 0, JSON `pageApplied == "changes"`.
+  exit 0, JSON `pageApplied` is `"split"` (Changes beside the terminal) in a
+  wide window or `"changes"` when the window is too narrow for split.
 - B. `adby open ~/proj --tab new --cwd ~/proj/app --command "sleep 120" --json`
   → new tab, pid differs from the previous tab, `state == "running"`.
 - C. Repeating B with the same request `id` inside 60 s returns the cached

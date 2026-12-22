@@ -1232,3 +1232,10 @@
 "Disconnected" = "已断开";
 "Live" = "实时";
 "Paused" = "已暂停";
+"Show Terminal" = "显示终端";
+"Show Changes" = "显示变更";
+"No logs in the paused snapshot" = "暂停快照中没有日志";
+"Logcat is paused" = "Logcat 已暂停";
+"Logs keep arriving in the background. Resume to show the latest." = "日志仍在后台接收，恢复后显示最新内容。";
+"Logs appear here once a device is connected and Logcat is live." = "连接设备且 Logcat 实时运行后，日志会显示在这里。";
+"Resume" = "恢复";

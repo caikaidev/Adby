@@ -254,7 +254,7 @@ struct AdbyView: View {
                        logs: LogcatPanel()) { frames in
             MirrorPane(session: model.mirror, inspector: model.inspector, frames: frames,
                        onShowChanges: { layout.showChanges() })
-        }
+        } onSplitFallbackChange: { layout.splitFallbackActive = $0 }
     }
 
     /// The mirror and the diff take turns in the right-hand region. The diff
@@ -366,7 +366,17 @@ struct AdbyView: View {
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
-        .help(L("Choose the active checkout's ADB device; each worktree keeps its own device"))
+        .help(deviceHelp)
+        .accessibilityLabel(deviceSummary)
+    }
+
+    private var deviceSummary: String {
+        model.selectedSerial.isEmpty ? L("No Device")
+            : "\(model.deviceDisplayName(model.selectedSerial)) · \(model.selectedSerial)"
+    }
+
+    private var deviceHelp: String {
+        deviceSummary + "\n" + L("Choose the active checkout's ADB device; each worktree keeps its own device")
     }
 
     /// Primary action builds the selected worktree. The dropdown keeps every
@@ -395,7 +405,8 @@ struct AdbyView: View {
                 }
                 .menuStyle(.borderlessButton)
                 .disabled(actionDisabled(primary))
-                .help(primary.command)
+                .help("\(primary.title)\n\(primary.command)")
+                .accessibilityLabel(primary.title)
             }
         }
     }

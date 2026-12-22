@@ -51,6 +51,9 @@ final class WorkspacePreferences: ObservableObject {
     @Published var changesListWidth: Double = WorkspaceFrames.defaultChangesListWidth {
         didSet { guard !loading else { return }; persist() }
     }
+    /// Split was requested but the panes are too narrow, so only `lastExclusive`
+    /// is on screen. Reported by the pane layout; never persisted.
+    @Published var splitFallbackActive = false
 
     private var projectKey = "default"
     private var loading = false
@@ -267,6 +270,7 @@ struct WorkspacePanes<Terminal: View, Changes: View, Logs: View, Mirror: View>: 
     let logs: Logs
     /// Receives the frames so the column can lay out its screen and inspector parts.
     let mirror: (WorkspaceFrames) -> Mirror
+    var onSplitFallbackChange: (Bool) -> Void = { _ in }
     @AppStorage("adby.layout.logcatBottomFraction") private var bottomFraction = 0.32
     @AppStorage("adby.layout.logcatSideFraction") private var sideFraction = 0.38
     @AppStorage(WorkspaceFrames.mirrorWidthKey) private var mirrorWidth = WorkspaceFrames.defaultMirrorWidth
@@ -283,6 +287,10 @@ struct WorkspacePanes<Terminal: View, Changes: View, Logs: View, Mirror: View>: 
                                          splitRatio: splitRatio, showMirror: showMirror, inspecting: inspecting,
                                          mirrorWidth: mirrorWidth, inspectorWidth: inspectorWidth)
             ZStack(alignment: .topLeading) {
+                Color.clear.frame(width: 0, height: 0)
+                    .onChange(of: frames.splitUnavailable, initial: true) { _, unavailable in
+                        onSplitFallbackChange(unavailable)
+                    }
                 pane(terminal, rect: frames.terminal, visible: frames.mode != .changes)
                 pane(changes, rect: frames.changes, visible: frames.mode != .terminal)
                 pane(logs, rect: frames.logcat, visible: showLogcat)

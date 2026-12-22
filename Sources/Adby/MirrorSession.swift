@@ -49,7 +49,8 @@ final class MirrorSession: ObservableObject {
     var scid: UInt32? { connection?.scid }
 
     static var bundledServerURL: URL? {
-        Bundle.module.url(forResource: ScrcpyServer.resourceName, withExtension: nil, subdirectory: "scrcpy")
+        ResourceBundleLocator.bundle(named: "Adby_Adby", anchor: MirrorSession.self)?
+            .url(forResource: ScrcpyServer.resourceName, withExtension: nil, subdirectory: "scrcpy")
     }
 
     func start(serial: String, environment: [String: String]) {
