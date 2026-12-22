@@ -73,6 +73,7 @@ struct LogcatPanel: View {
                             onQuery: addQueryCondition,
                             onRule: { ruleDraft = $0 })
                 .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+                .overlay { if logs.isEmpty { pausedEmptyState } }
             Divider()
             footer(logs)
         }
@@ -327,6 +328,29 @@ struct LogcatPanel: View {
                 ForEach(rows, id: \.0) { row in GridRow { Text(row.0).font(AppFont.mono).foregroundStyle(Theme.accent).textSelection(.enabled); Text(row.1).font(AppFont.callout).foregroundStyle(Theme.secondaryText) } }
             }
         }.padding(14)
+    }
+
+    /// Same layout as the Changes clean state. Only paused views get it: a live
+    /// stream fills in by itself, while a paused one stays empty until acted on.
+    @ViewBuilder private var pausedEmptyState: some View {
+        if frozenEntries != nil || !model.isLogcatRunning {
+            VStack(spacing: 10) {
+                Image(systemName: frozenEntries != nil ? "snowflake" : "pause.circle")
+                    .font(.system(size: 26)).foregroundStyle(Theme.accent)
+                Text(frozenEntries != nil ? L("No logs in the paused snapshot") : L("Logcat is paused"))
+                    .font(.headline)
+                Text(frozenEntries != nil
+                     ? L("Logs keep arriving in the background. Resume to show the latest.")
+                     : L("Logs appear here once a device is connected and Logcat is live."))
+                    .font(AppFont.caption).foregroundStyle(Theme.secondaryText)
+                    .multilineTextAlignment(.center)
+                if frozenEntries != nil {
+                    Button(L("Resume")) { toggleFreeze() }
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
     }
 
     private func footer(_ logs: [LogcatEntry]) -> some View {

@@ -435,7 +435,7 @@ private struct SourceBrowserView: View {
                     Text(parent)
                         .font(.system(size: 10, design: .monospaced))
                         .foregroundStyle(Theme.secondaryText)
-                        .lineLimit(1).truncationMode(.head)
+                        .lineLimit(1).truncationMode(.middle)
                 }
                 if !hit.preview.isEmpty {
                     Text(highlighted(hit.preview, query: model.query))

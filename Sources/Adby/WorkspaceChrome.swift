@@ -89,12 +89,8 @@ struct WorkspaceViewBar: View {
                 modeButton(.terminal, systemImage: "terminal")
                 modeButton(.changes, systemImage: "arrow.triangle.branch", badge: changeCount)
                 Spacer(minLength: 6)
-                if layout.mode == .split && geo.size.width < WorkspaceFrames.minimumSplitContentWidth {
-                    Text(L("Widen the window to view both"))
-                        .font(AppFont.caption)
-                        .foregroundStyle(Theme.secondaryText)
-                        .lineLimit(1)
-                        .fixedSize()
+                if narrowSplit {
+                    narrowSplitSwitch(showsHint: geo.size.width >= 640)
                 }
                 if isStale {
                     Button { restart() } label: {
@@ -118,12 +114,55 @@ struct WorkspaceViewBar: View {
         .background(Theme.panel)
     }
 
-    /// Changes is the side-by-side view, not a full-screen page: the diff sits
-    /// beside the terminal and a narrow window falls back to the exclusive diff.
-    private func modeButton(_ mode: WorkspaceViewMode, systemImage: String, badge: Int = 0) -> some View {
-        let selected = mode == .terminal ? layout.mode == .terminal : layout.mode != .terminal
+    private var narrowSplit: Bool { layout.mode == .split && layout.splitFallbackActive }
+
+    /// In a window too narrow for split only one pane fits; switching which one
+    /// keeps the split request, so widening the window shows both again.
+    private func narrowSplitSwitch(showsHint: Bool) -> some View {
+        let showingTerminal = layout.lastExclusive == .terminal
+        let title = showingTerminal ? L("Show Changes") : L("Show Terminal")
         return Button {
-            if mode == .terminal { layout.mode = .terminal } else { layout.showChanges() }
+            layout.lastExclusive = showingTerminal ? .changes : .terminal
+            if !showingTerminal { terminal.focus() }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: showingTerminal ? "arrow.triangle.branch" : "terminal").font(.system(size: 10))
+                Text(title)
+                if showsHint {
+                    Text("· " + L("Widen the window to view both")).foregroundStyle(Theme.secondaryText)
+                }
+            }
+            .font(AppFont.caption)
+            .foregroundStyle(Theme.accent)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 8)
+            .frame(height: 24)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(L("Widen the window to view both"))
+        .accessibilityLabel(title)
+    }
+
+    /// Changes is the side-by-side view, not a full-screen page: the diff sits
+    /// beside the terminal and a narrow window shows one of the two panes.
+    private func modeButton(_ mode: WorkspaceViewMode, systemImage: String, badge: Int = 0) -> some View {
+        let selected: Bool
+        if narrowSplit {
+            selected = (mode == .terminal) == (layout.lastExclusive == .terminal)
+        } else {
+            selected = mode == .terminal ? layout.mode == .terminal : layout.mode != .terminal
+        }
+        return Button {
+            if narrowSplit {
+                layout.lastExclusive = mode == .terminal ? .terminal : .changes
+            } else if mode == .terminal {
+                layout.mode = .terminal
+            } else {
+                layout.showChanges()
+            }
             terminal.focus()
         } label: {
             HStack(spacing: 5) {
