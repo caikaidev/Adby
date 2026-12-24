@@ -214,6 +214,12 @@ public enum PageInspection {
             return nodes.contains { node in
                 guard node.isVisible, let bounds = node.bounds,
                       node.className != "androidx.compose.ui.platform.AndroidComposeView" else { return false }
+                // ViewDebug reports framework IDs in the app's namespace. Only
+                // ignore the system bar backgrounds attached directly to DecorView.
+                if node.className == "android.view.View", node.parent?.simpleClassName == "DecorView",
+                   node.idName == "statusBarBackground" || node.idName == "navigationBarBackground" {
+                    return false
+                }
                 // Ancestors wrap the host, they are not separate business content.
                 guard !hostBounds.contains(where: { bounds.contains($0) }) else { return false }
                 guard !hostBounds.contains(where: { $0.contains(bounds) }) else { return false }
@@ -244,7 +250,11 @@ public enum PageInspection {
         /// ViewDebug window IDs are unrelated.
         public func mergingComposeSemantics(_ accessibility: Snapshot, package: String) -> Snapshot {
             let native = nodes(applicationOnly: false)
-            let nativeWindows = windows.filter(\.isApplication)
+            // JDWP can retain a stopped Activity with the same bounds as the
+            // foreground one. Keep it in the snapshot, but exclude it from matching.
+            let nativeWindows = windows.filter { window in
+                window.isApplication && window.roots.contains { !$0.hidden }
+            }
             let accessibilityWindows = accessibility.windows.filter(\.isApplication)
             let nativeByBounds = Dictionary(grouping: native.filter(\.isVisible), by: \.bounds)
             var nextID = (native.map(\.id).max() ?? -1) + 1
@@ -285,7 +295,7 @@ public enum PageInspection {
                     let titles = nativeWindows.filter { !$0.title.isEmpty && $0.title == window.title }
                     let rootBounds = Set(window.roots.compactMap(\.bounds))
                     matching = titles.isEmpty ? nativeWindows.filter {
-                        $0.roots.contains { $0.bounds.map(rootBounds.contains) == true }
+                        $0.roots.contains { !$0.hidden && $0.bounds.map(rootBounds.contains) == true }
                     } : titles
                 }
                 guard matching.count == 1, let owner = matching.first else { continue }

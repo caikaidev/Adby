@@ -50,6 +50,54 @@ final class ComposeCaptureModelTests: XCTestCase {
         XCTAssertEqual(P.Snapshot.classifyPage(native: native, accessibility: finer, package: "com.demo"), .mixed)
     }
 
+    func testDecorBarBackgroundsDoNotMakeComposePageMixed() throws {
+        let dump = """
+        com.android.internal.policy.DecorView@1 layout:getLocationOnScreen_x()=1,0 layout:getLocationOnScreen_y()=1,0 layout:getWidth()=3,320 layout:getHeight()=3,640
+         androidx.compose.ui.platform.AndroidComposeView@2 layout:getLocationOnScreen_x()=1,0 layout:getLocationOnScreen_y()=2,40 layout:getWidth()=3,320 layout:getHeight()=3,560
+         android.view.View@3 mID=22,id/statusBarBackground layout:getLocationOnScreen_x()=1,0 layout:getLocationOnScreen_y()=1,0 layout:getWidth()=3,320 layout:getHeight()=2,40
+         android.view.View@4 mID=26,id/navigationBarBackground layout:getLocationOnScreen_x()=1,0 layout:getLocationOnScreen_y()=3,600 layout:getWidth()=3,320 layout:getHeight()=2,40
+        DONE.
+        """
+        let native = try P.parseViewDumps([("Demo", Data(dump.utf8))], package: "com.demo")
+        let finer = try accessibilitySnapshot("""
+        <node text="Profile" bounds="[24,70][120,110]" />
+        """)
+        XCTAssertEqual(P.Snapshot.classifyPage(native: native, accessibility: finer, package: "com.demo"),
+                       .composeSemantics)
+        XCTAssertEqual(P.Snapshot.classifyPage(native: native, accessibility: nil, package: "com.demo"),
+                       .composeHostOnly)
+        let custom = try nativeSnapshot(extraXML: """
+        android.view.View@3 mID=22,id/statusBarBackground layout:getLocationOnScreen_x()=1,0 layout:getLocationOnScreen_y()=1,0 layout:getWidth()=3,320 layout:getHeight()=2,40
+        """)
+        XCTAssertEqual(P.Snapshot.classifyPage(native: custom, accessibility: finer, package: "com.demo"), .mixed)
+    }
+
+    func testMixedSpliceIgnoresHiddenActivityButRejectsAmbiguousVisibleWindows() throws {
+        let foreground = nativeDump(extraXML: """
+        android.widget.TextView@3 layout:getLocationOnScreen_x()=1,0 layout:getLocationOnScreen_y()=1,0 layout:getWidth()=3,320 layout:getHeight()=2,40 text:mText=4,Home
+        """)
+        let accessibility = try P.parseAndroidCLILayout(Data("""
+        [{"window-title":"Demo","content":[{"bounds":"[0,0][320,640]","children":[
+          {"package":"com.demo","text":"Profile","bounds":"[24,70][120,110]"}
+        ]}]}]
+        """.utf8))
+        func merge(previous: Data) throws -> P.Snapshot {
+            let native = try P.parseViewDumps([("FirstActivity", previous), ("MixedActivity", foreground)], package: "com.demo")
+            return native.mergingComposeSemantics(accessibility, package: "com.demo")
+        }
+        let merged = try merge(previous: nativeDump(hidden: true))
+        XCTAssertEqual(merged.windows.count, 2)
+        XCTAssertFalse(merged.windows[0].allNodes.contains { $0.text == "Profile" })
+        let nodes = merged.windows[1].allNodes
+        XCTAssertTrue(nodes.contains { $0.text == "Home" })
+        let profile = try XCTUnwrap(nodes.first { $0.text == "Profile" })
+        XCTAssertEqual(profile.parent?.simpleClassName, "AndroidComposeView")
+        XCTAssertEqual(profile.boundsKind, .accessibility)
+
+        let ambiguous = try merge(previous: nativeDump())
+        XCTAssertFalse(ambiguous.nodes(applicationOnly: true).contains { $0.text == "Profile" })
+    }
+
     func testAccessibilityOnlyCaptureIsUnconfirmed() throws {
         let accessibility = try accessibilitySnapshot("""
         <node class="android.view.View" package="com.demo" text="Profile" bounds="[24,70][120,110]" />
@@ -207,13 +255,17 @@ final class ComposeCaptureModelTests: XCTestCase {
     }
 
     private func nativeSnapshot(compose: Bool = true, extraXML: String = "") throws -> P.Snapshot {
+        try P.parseViewDumps([("Demo", nativeDump(compose: compose, extraXML: extraXML))], package: "com.demo")
+    }
+
+    private func nativeDump(compose: Bool = true, hidden: Bool = false, extraXML: String = "") -> Data {
         let dump = """
-        android.widget.FrameLayout@1 layout:getLocationOnScreen_x()=1,0 layout:getLocationOnScreen_y()=1,0 layout:getWidth()=3,320 layout:getHeight()=3,640
+        android.widget.FrameLayout@1 getVisibility()=\(hidden ? "4,GONE" : "7,VISIBLE") layout:getLocationOnScreen_x()=1,0 layout:getLocationOnScreen_y()=1,0 layout:getWidth()=3,320 layout:getHeight()=3,640
          \(compose ? "androidx.compose.ui.platform.AndroidComposeView@2 layout:getLocationOnScreen_x()=1,0 layout:getLocationOnScreen_y()=2,40 layout:getWidth()=3,320 layout:getHeight()=3,600 getVisibility()=7,VISIBLE" : "")
          \(extraXML)
         DONE.
         """
-        return try P.parseViewDumps([("Demo", Data(dump.utf8))], package: "com.demo")
+        return Data(dump.utf8)
     }
 
     private func accessibilitySnapshot(_ children: String) throws -> P.Snapshot {
