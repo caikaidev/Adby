@@ -52,7 +52,7 @@ final class ScreenshotContentBoundsTests: XCTestCase {
         let withNeighbour = ScreenshotContentBounds.estimate(
             bounds: box, bitmap: rep, screenshotSize: .init(width: 120, height: 100),
             displaySize: .init(width: 120, height: 100))
-        XCTAssertEqual(withNeighbour, .init(x: 19, y: 29, width: 61, height: 42))
+        XCTAssertNil(withNeighbour)
 
         let iconOnly = ScreenshotContentBounds.estimate(
             bounds: box, bitmap: rep, screenshotSize: .init(width: 120, height: 100),
@@ -89,6 +89,30 @@ final class ScreenshotContentBoundsTests: XCTestCase {
         XCTAssertNil(ScreenshotContentBounds.estimate(
             bounds: .init(x: 20, y: 20, width: 60, height: 60), bitmap: full,
             screenshotSize: .init(width: 100, height: 100), displaySize: .init(width: 100, height: 100)))
+    }
+
+    func testScaledTouchTargetKeepsLogicalMeasurementUnits() {
+        let rep = bitmap(width: 120, height: 100) { x, y in
+            (30..<50).contains(x) && (35..<55).contains(y) ? (0, 0, 0) : (255, 255, 255)
+        }
+        let estimate = ScreenshotContentBounds.estimate(
+            bounds: .init(x: 56, y: 20, width: 48, height: 48), bitmap: rep,
+            screenshotSize: .init(width: 120, height: 100), displaySize: .init(width: 240, height: 100))
+        XCTAssertEqual(estimate, .init(x: 58, y: 34, width: 44, height: 22))
+    }
+
+    func testPreservesFilledCardAndLowContrastOutline() {
+        let box = PageInspection.Rect(x: 20, y: 20, width: 48, height: 48)
+        for inset in [0, 3] {
+            let surface = PageInspection.Rect(x: 20 + inset, y: 20 + inset, width: 48 - 2 * inset, height: 48 - 2 * inset)
+            let rep = bitmap(width: 100, height: 100) { x, y in
+                if (34..<50).contains(x) && (38..<49).contains(y) { return (30, 30, 30) }
+                return surface.contains(x: x, y: y) ? (243, 243, 243) : (255, 255, 255)
+            }
+            XCTAssertNil(ScreenshotContentBounds.estimate(
+                bounds: box, bitmap: rep, screenshotSize: .init(width: 100, height: 100),
+                displaySize: .init(width: 100, height: 100)))
+        }
     }
 
     func testRejectsMismatchedCoordinateSpaces() {

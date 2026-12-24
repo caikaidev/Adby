@@ -5,6 +5,11 @@ import AdbyCore
 /// pixels. The result is explicitly an estimate: it is never used as a layout
 /// value for automatic verification.
 struct ScreenshotContentBounds {
+    static func isPossibleTouchTarget(_ node: PageInspection.Node, density: Int) -> Bool {
+        guard density > 0, node.children.isEmpty, node.isAccessibilityActionable, let bounds = node.bounds else { return false }
+        return [bounds.width, bounds.height].contains { (44...52).contains(PageInspection.dp($0, density: density)) }
+    }
+
     /// Neighbour boxes whose pixels must not inflate this node's content box.
     /// Generic full-screen/row leaves are ignored: only content-bearing leaves
     /// that are not four times larger than the node can own pixels inside it.
@@ -28,18 +33,21 @@ struct ScreenshotContentBounds {
                          screenshotSize: CGSize, displaySize: CGSize,
                          excluding: [PageInspection.Rect] = []) -> PageInspection.Rect? {
         guard screenshotSize.width > 0, screenshotSize.height > 0,
-              abs(screenshotSize.width - displaySize.width) < 0.5,
-              abs(screenshotSize.height - displaySize.height) < 0.5,
+              screenshotSize.width == CGFloat(bitmap.pixelsWide), screenshotSize.height == CGFloat(bitmap.pixelsHigh),
+              displaySize.width > 0, displaySize.height > 0,
               !bitmap.isPlanar, bitmap.bitsPerSample == 8,
               let data = bitmap.bitmapData else { return nil }
         let samples = bitmap.samplesPerPixel
         guard samples == 1 || samples == 3 || samples == 4 else { return nil }
         let width = bitmap.pixelsWide, height = bitmap.pixelsHigh
+        let transform = PageInspection.CoordinateTransform(.init(width: Int(displaySize.width), height: Int(displaySize.height),
+                                                                screenshotWidth: width, screenshotHeight: height))
+        let box = transform.screenshotRect(bounds)
+        let exclusions = excluding.map(transform.screenshotRect)
         let bytesPerRow = bitmap.bytesPerRow
-        let x0 = min(max(0, bounds.x), width), y0 = min(max(0, bounds.y), height)
-        let x1 = min(max(0, bounds.maxX), width), y1 = min(max(0, bounds.maxY), height)
-        let bw = x1 - x0, bh = y1 - y0
-        guard bw >= 6, bh >= 6 else { return nil }
+        let x0 = box.x, y0 = box.y, x1 = box.maxX, y1 = box.maxY
+        let bw = box.width, bh = box.height
+        guard bw >= 6, bh >= 6, x0 > 0, y0 > 0, x1 < width, y1 < height else { return nil }
 
         let channels = min(3, samples)
         @inline(__always) func pixel(_ x: Int, _ y: Int, _ channel: Int) -> Int {
@@ -81,16 +89,33 @@ struct ScreenshotContentBounds {
               mode.value * 5 >= samplesSeen,
               let background = colors[mode.key] else { return nil }
 
-        @inline(__always) func isContent(_ x: Int, _ y: Int) -> Bool {
+        @inline(__always) func contrast(_ x: Int, _ y: Int) -> Int {
             var difference = 0
             for c in 0..<channels {
                 difference = max(difference, abs(pixel(x, y, c) - background[c]))
             }
-            return difference > 24
+            return difference
         }
         @inline(__always) func isExcluded(_ x: Int, _ y: Int) -> Bool {
-            excluding.contains { $0.contains(x: x, y: y) }
+            exclusions.contains { $0.contains(x: x, y: y) }
         }
+
+        // Require each edge to agree with its exterior. A filled surface can
+        // have a uniform interior border of its own color.
+        func hasBackgroundEdge(_ range: Range<Int>, inner: (Int) -> (Int, Int), outer: (Int) -> (Int, Int)) -> Bool {
+            var checked = 0
+            for i in range {
+                let (x, y) = inner(i), (ox, oy) = outer(i)
+                if isExcluded(x, y) || isExcluded(ox, oy) { continue }
+                guard contrast(x, y) <= 3, contrast(ox, oy) <= 3 else { return false }
+                checked += 1
+            }
+            return checked >= max(3, range.count / 4)
+        }
+        guard hasBackgroundEdge(x0..<x1, inner: { ($0, y0) }, outer: { ($0, y0 - 1) }),
+              hasBackgroundEdge(x0..<x1, inner: { ($0, y1 - 1) }, outer: { ($0, y1) }),
+              hasBackgroundEdge(y0..<y1, inner: { (x0, $0) }, outer: { (x0 - 1, $0) }),
+              hasBackgroundEdge(y0..<y1, inner: { (x1 - 1, $0) }, outer: { (x1, $0) }) else { return nil }
 
         // Sibling semantics boxes can overlap and leak a neighbour's glyph pixels
         // into this box. Components whose centroid belongs to another reported
@@ -100,7 +125,7 @@ struct ScreenshotContentBounds {
         var contentPixels = 0
         var stack: [(Int, Int)] = []
         for py in y0..<y1 {
-            for px in x0..<x1 where isContent(px, py) && !visited[(py - y0) * bw + (px - x0)] {
+            for px in x0..<x1 where contrast(px, py) > 24 && !visited[(py - y0) * bw + (px - x0)] {
                 var count = 0, sumX = 0, sumY = 0
                 var cMinX = px, cMinY = py, cMaxX = px, cMaxY = py
                 stack.append((px, py))
@@ -112,7 +137,7 @@ struct ScreenshotContentBounds {
                     for (nx, ny) in [(cx - 1, cy), (cx + 1, cy), (cx, cy - 1), (cx, cy + 1)] {
                         guard nx >= x0, nx < x1, ny >= y0, ny < y1 else { continue }
                         let index = (ny - y0) * bw + (nx - x0)
-                        guard !visited[index], isContent(nx, ny) else { continue }
+                        guard !visited[index], contrast(nx, ny) > 24 else { continue }
                         visited[index] = true
                         stack.append((nx, ny))
                     }
@@ -130,7 +155,14 @@ struct ScreenshotContentBounds {
         let right = min(x1, maxX + 2), bottom = min(y1, maxY + 2)
         let candidate = PageInspection.Rect(x: left, y: top, width: right - left, height: bottom - top)
         guard candidate.width >= 4, candidate.height >= 4 else { return nil }
-        guard candidate.area * 100 < bounds.area * 94 else { return nil }
-        return candidate
+        // Preserve ambiguous low-contrast outlines outside the strong content.
+        for y in y0..<y1 {
+            for x in x0..<x1 where !candidate.contains(x: x, y: y) && !isExcluded(x, y) {
+                if contrast(x, y) > 3 { return nil }
+            }
+        }
+        let display = transform.displayRect(candidate)
+        guard bounds.contains(display), display.area * 100 < bounds.area * 94 else { return nil }
+        return display
     }
 }

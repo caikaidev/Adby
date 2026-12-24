@@ -5,8 +5,12 @@ import AdbyCore
 
 extension PageInspectorModel {
     /// Crop of the live capture around a re-checked target, without pins.
-    func liveCrop(for bounds: PageInspection.Rect, margin: Int = 24) -> NSImage? {
-        guard let bitmap, let image = bitmap.cgImage else { return nil }
+    func liveCrop(for outcome: ReviewVerification.Outcome, margin: Int = 24) -> NSImage? {
+        guard let bitmap, let image = bitmap.cgImage, let matched = outcome.matchedBounds else { return nil }
+        let isRegion = review.indexPath(of: outcome.annotationID).map {
+            review.pages[$0.page].annotations[$0.item].target.kind == .region
+        } ?? false
+        let bounds = isRegion ? matched : coordinateTransform.screenshotRect(matched)
         let full = CGRect(x: 0, y: 0, width: bitmap.pixelsWide, height: bitmap.pixelsHigh)
         let rect = CGRect(x: bounds.x - margin, y: bounds.y - margin,
                           width: max(1, bounds.width + margin * 2),
