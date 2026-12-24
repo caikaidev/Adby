@@ -26,13 +26,18 @@ public enum ResourceBundleLocator {
             directories.append(URL(fileURLWithPath: override))
         }
         let executable = main.executableURL
+        let anchorBundle = Bundle(for: anchor)
         directories += [
             main.resourceURL,
-            Bundle(for: anchor).resourceURL,
+            anchorBundle.resourceURL,
             main.bundleURL,
             executable?.deletingLastPathComponent(),
             executable?.resolvingSymlinksInPath().deletingLastPathComponent()
         ].compactMap { $0 }
+        // SwiftPM's native test runner places package resources beside the test bundle.
+        if anchorBundle.bundleURL.pathExtension == "xctest" {
+            directories.append(anchorBundle.bundleURL.deletingLastPathComponent())
+        }
         var seen = Set<String>()
         return directories.filter { seen.insert($0.standardizedFileURL.path).inserted }
     }
