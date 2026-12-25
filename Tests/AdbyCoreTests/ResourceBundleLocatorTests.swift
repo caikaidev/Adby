@@ -32,6 +32,14 @@ final class ResourceBundleLocatorTests: XCTestCase {
         XCTAssertEqual(Set(dirs.map { $0.standardizedFileURL.path }).count, dirs.count)
     }
 
+    func testSearchIncludesDirectoryBesideXCTestBundle() {
+        let testBundle = Bundle(for: Anchor.self).bundleURL
+        XCTAssertEqual(testBundle.pathExtension, "xctest")
+        let dirs = ResourceBundleLocator.searchDirectories(anchor: Anchor.self, environment: [:])
+        let products = testBundle.deletingLastPathComponent().standardizedFileURL.path
+        XCTAssertTrue(dirs.map { $0.standardizedFileURL.path }.contains(products))
+    }
+
     func testCoreLocalizationBundleResolvesInTests() {
         XCTAssertFalse(Localization.loadTable(.simplifiedChinese).isEmpty)
     }
