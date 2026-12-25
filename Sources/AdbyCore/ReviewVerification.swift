@@ -109,6 +109,9 @@ public enum ReviewVerification {
                            bounds: nil)
         }
         let bounds = node.bounds
+        if let kind = node.boundsKind, let reason = automaticComparisonRefusal(target: target, current: kind) {
+            return outcome(annotation, .manual, expected: annotation.expected, actual: "", detail: reason, bounds: bounds)
+        }
         let focus = annotation.focus
         let expected = annotation.expected.trimmingCharacters(in: .whitespacesAndNewlines)
         let fresh = DesignReview.actualProperties(of: node, density: density)
@@ -149,6 +152,12 @@ public enum ReviewVerification {
               let ab = a.bounds, let bb = b.bounds else {
             return outcome(annotation, .notFound, expected: annotation.expected, actual: "",
                            detail: L("The measured views were not found in the new capture"), bounds: nil)
+        }
+        for kind in [a.boundsKind, b.boundsKind].compactMap({ $0 }) {
+            if let reason = automaticComparisonRefusal(target: target, current: kind) {
+                return outcome(annotation, .manual, expected: annotation.expected, actual: "",
+                               detail: reason, bounds: DesignReview.union(ab, bb))
+            }
         }
         let index = annotation.focus.flatMap { Int($0.split(separator: ".").last ?? "") }
         let lines = PageInspection.measure(from: ab, to: bb)

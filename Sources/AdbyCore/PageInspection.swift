@@ -41,8 +41,7 @@ public enum PageInspection {
     }
 
     /// What the captured page actually contains. `mixed` means both a visible
-    /// Compose host and business content outside it; phase 1 keeps one backend
-    /// and must show which regions the backend does not cover.
+    /// Compose host and business content outside it.
     public enum PageKind: String, Equatable, Sendable, Codable {
         case xml, composeLayout, composeSemantics, composeHostOnly, mixed, unconfirmed
     }
@@ -58,7 +57,7 @@ public enum PageInspection {
     }
 
     public struct CoordinateSpace: Equatable, Sendable, Codable {
-        /// Unknown in phase 1; never assume display 0 or rotation 0.
+        /// Display and rotation metadata are optional on legacy captures.
         public var displayID: Int?
         public var width: Int
         public var height: Int
@@ -90,8 +89,10 @@ public enum PageInspection {
         public let viewHash: String
         /// Raw ViewDebug properties such as `layout:layout_leftMargin`; only from JDWP dumps.
         public let properties: [String: String]
+        public let boundsKind: BoundsKind?
+        public let isAccessibilityActionable: Bool
         fileprivate let accessibilityPackage: String
-        private let reportedTag: String
+        fileprivate let reportedTag: String
         /// Optional snapshot clue, kept separate from JDWP View properties.
         public var sourceTag: String {
             [reportedTag, properties["testTag"] ?? "", properties["getTag()"] ?? "",
@@ -103,12 +104,15 @@ public enum PageInspection {
 
         init(id: Int, className: String, resourceID: String, text: String, contentDescription: String,
              bounds: Rect?, hidden: Bool, depth: Int, viewHash: String = "", properties: [String: String] = [:],
-             reportedTag: String = "", accessibilityPackage: String = "") {
+             reportedTag: String = "", accessibilityPackage: String = "",
+             boundsKind: BoundsKind? = nil, isAccessibilityActionable: Bool = false) {
             self.id = id; self.className = className; self.resourceID = resourceID; self.text = text
             self.contentDescription = contentDescription; self.bounds = bounds; self.hidden = hidden; self.depth = depth
             self.viewHash = viewHash; self.properties = properties
             self.reportedTag = reportedTag
             self.accessibilityPackage = accessibilityPackage
+            self.boundsKind = boundsKind
+            self.isAccessibilityActionable = isAccessibilityActionable
         }
 
         func add(_ child: Node) { child.parent = self; children.append(child) }
@@ -210,6 +214,12 @@ public enum PageInspection {
             return nodes.contains { node in
                 guard node.isVisible, let bounds = node.bounds,
                       node.className != "androidx.compose.ui.platform.AndroidComposeView" else { return false }
+                // ViewDebug reports framework IDs in the app's namespace. Only
+                // ignore the system bar backgrounds attached directly to DecorView.
+                if node.className == "android.view.View", node.parent?.simpleClassName == "DecorView",
+                   node.idName == "statusBarBackground" || node.idName == "navigationBarBackground" {
+                    return false
+                }
                 // Ancestors wrap the host, they are not separate business content.
                 guard !hostBounds.contains(where: { bounds.contains($0) }) else { return false }
                 guard !hostBounds.contains(where: { $0.contains(bounds) }) else { return false }
@@ -235,23 +245,104 @@ public enum PageInspection {
             }
         }
 
+        /// Splices semantics into a copy of the mixed View tree. Ambiguous
+        /// overlapping hosts are skipped because accessibility window IDs and
+        /// ViewDebug window IDs are unrelated.
+        public func mergingComposeSemantics(_ accessibility: Snapshot, package: String) -> Snapshot {
+            let native = nodes(applicationOnly: false)
+            // JDWP can retain a stopped Activity with the same bounds as the
+            // foreground one. Keep it in the snapshot, but exclude it from matching.
+            let nativeWindows = windows.filter { window in
+                window.isApplication && window.roots.contains { !$0.hidden }
+            }
+            let accessibilityWindows = accessibility.windows.filter(\.isApplication)
+            let nativeByBounds = Dictionary(grouping: native.filter(\.isVisible), by: \.bounds)
+            var nextID = (native.map(\.id).max() ?? -1) + 1
+            var grafts: [Int: [Node]] = [:]
+
+            func graft(_ node: Node, under parent: Node?, hosts: [Node]) {
+                guard !node.hidden,
+                      node.accessibilityPackage.isEmpty || node.accessibilityPackage == package else { return }
+                var attachment = parent
+                var attachmentHosts = hosts
+                if let bounds = node.bounds, node.isVisible {
+                    let owners = hosts.filter { $0.bounds?.contains(bounds) == true }
+                    if owners.count == 1, let host = owners.first,
+                       node.className != host.className,
+                       !(nativeByBounds[bounds] ?? []).contains(where: {
+                           $0.className == node.className || (!$0.resourceID.isEmpty && $0.resourceID == node.resourceID)
+                       }) {
+                        let owner = parent ?? host
+                        let copy = Node(id: nextID, className: node.className, resourceID: node.resourceID,
+                                        text: node.text, contentDescription: node.contentDescription,
+                                        bounds: bounds, hidden: false, depth: owner.depth + 1,
+                                        reportedTag: node.reportedTag, accessibilityPackage: node.accessibilityPackage,
+                                        boundsKind: .accessibility, isAccessibilityActionable: node.isAccessibilityActionable)
+                        nextID += 1
+                        if let parent { parent.add(copy) } else { grafts[host.id, default: []].append(copy) }
+                        attachment = copy
+                        attachmentHosts = [host]
+                    }
+                }
+                node.children.forEach { graft($0, under: attachment, hosts: attachmentHosts) }
+            }
+
+            for window in accessibilityWindows {
+                let matching: [Window]
+                if accessibilityWindows.count == 1, nativeWindows.count == 1 {
+                    matching = nativeWindows
+                } else {
+                    let titles = nativeWindows.filter { !$0.title.isEmpty && $0.title == window.title }
+                    let rootBounds = Set(window.roots.compactMap(\.bounds))
+                    matching = titles.isEmpty ? nativeWindows.filter {
+                        $0.roots.contains { !$0.hidden && $0.bounds.map(rootBounds.contains) == true }
+                    } : titles
+                }
+                guard matching.count == 1, let owner = matching.first else { continue }
+                let hosts = owner.allNodes.filter(Self.isVisibleComposeHost)
+                guard !hosts.isEmpty else { continue }
+                window.roots.forEach { graft($0, under: nil, hosts: hosts) }
+            }
+
+            func copyNative(_ node: Node) -> Node {
+                let copy = Node(id: node.id, className: node.className, resourceID: node.resourceID,
+                                text: node.text, contentDescription: node.contentDescription,
+                                bounds: node.bounds, hidden: node.hidden, depth: node.depth,
+                                viewHash: node.viewHash, properties: node.properties, reportedTag: node.reportedTag,
+                                boundsKind: node.boundsKind)
+                node.children.map(copyNative).forEach(copy.add)
+                grafts[node.id]?.forEach(copy.add)
+                return copy
+            }
+
+            let merged = windows.map {
+                Window(id: $0.id, title: $0.title, type: $0.type, layer: $0.layer, roots: $0.roots.map(copyNative))
+            }
+            return Snapshot(windows: merged, boundsKind: boundsKind, boundsCompleteness: boundsCompleteness,
+                            pageKind: .mixed, backend: backend, captureID: captureID, capturedAt: capturedAt,
+                            coordinateSpace: accessibility.coordinateSpace ?? coordinateSpace, captureStability: captureStability)
+        }
+
         public func nodes(applicationOnly: Bool) -> [Node] {
             windows.filter { !applicationOnly || $0.isApplication }.flatMap(\.allNodes)
         }
 
-        /// Overlapping targets under the point, innermost first. Among equal-area
-        /// siblings the later one wins, matching the previous hit-test order.
-        public func candidates(x: Int, y: Int, applicationOnly: Bool) -> [Node] {
+        /// Topmost window first, then later branches before earlier ones and
+        /// descendants before ancestors. Estimated touch padding is a fallback.
+        public func candidates(x: Int, y: Int, applicationOnly: Bool,
+                               contentBounds: (Node) -> Rect? = { _ in nil }) -> [Node] {
             let ordered = windows.filter { !applicationOnly || $0.isApplication }.sorted { $0.layer > $1.layer }
             for window in ordered {
-                let hits = window.allNodes.enumerated().filter { _, node in
-                    node.isVisible && node.bounds!.contains(x: x, y: y)
+                var direct: [Node] = [], padding: [Node] = []
+                for node in window.allNodes.reversed() {
+                    guard node.isVisible, node.bounds?.contains(x: x, y: y) == true else { continue }
+                    if contentBounds(node)?.contains(x: x, y: y) == false {
+                        padding.append(node)
+                    } else {
+                        direct.append(node)
+                    }
                 }
-                guard !hits.isEmpty else { continue }
-                return hits.sorted { a, b in
-                    let aa = a.element.bounds!.area, ba = b.element.bounds!.area
-                    return aa == ba ? a.offset > b.offset : aa < ba
-                }.map(\.element)
+                if !direct.isEmpty || !padding.isEmpty { return direct + padding }
             }
             return []
         }
@@ -280,7 +371,10 @@ public enum PageInspection {
                 bounds: (dict["bounds"] as? String).flatMap(Rect.parse),
                 hidden: (dict["hidden"] as? Bool ?? false) || (dict["off-screen"] as? Bool ?? false),
                 depth: depth, reportedTag: dict["testTag"] as? String ?? dict["test-tag"] as? String ?? "",
-                accessibilityPackage: dict["package"] as? String ?? dict["package-name"] as? String ?? "")
+                accessibilityPackage: dict["package"] as? String ?? dict["package-name"] as? String ?? "",
+                isAccessibilityActionable: ["clickable", "long-clickable", "checkable"].contains {
+                    dict[$0] as? Bool == true
+                })
             nextID += 1
             for child in dict["children"] as? [[String: Any]] ?? [] { node.add(try makeNode(child, depth: depth + 1)) }
             return node
@@ -312,11 +406,13 @@ public enum PageInspection {
             throw ParseError(L("Failed to parse uiautomator XML: %@", parser.parserError?.localizedDescription ?? L("Unknown error")))
         }
         return Snapshot(windows: [Window(id: 0, title: "", type: "APPLICATION", layer: 0, roots: delegate.roots)],
-                        boundsKind: .accessibility)
+                        boundsKind: .accessibility,
+                        coordinateSpace: delegate.rotation.map { CoordinateSpace(width: 0, height: 0, rotation: $0) })
     }
 
     private final class UIAutomatorDelegate: NSObject, XMLParserDelegate {
         var roots: [Node] = []
+        var rotation: Int?
         private var stack: [Node] = []
         private var nextID = 0
         var isCancelled: () -> Bool = { false }
@@ -324,12 +420,18 @@ public enum PageInspection {
         func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?,
                     qualifiedName: String?, attributes a: [String: String] = [:]) {
             if isCancelled() { parser.abortParsing(); return }
+            if name == "hierarchy" {
+                rotation = a["rotation"].flatMap(Int.init).flatMap { (0...3).contains($0) ? $0 : nil }
+            }
             guard name == "node" else { return }
             let node = Node(id: nextID, className: a["class"] ?? "", resourceID: a["resource-id"] ?? "",
                             text: a["text"] ?? "", contentDescription: a["content-desc"] ?? "",
                             bounds: a["bounds"].flatMap(Rect.parse),
                             hidden: a["visible-to-user"] == "false", depth: stack.count,
-                            reportedTag: a["test-tag"] ?? "", accessibilityPackage: a["package"] ?? "")
+                            reportedTag: a["test-tag"] ?? "", accessibilityPackage: a["package"] ?? "",
+                            isAccessibilityActionable: ["clickable", "long-clickable", "checkable"].contains {
+                                a[$0] == "true"
+                            })
             nextID += 1
             if let parent = stack.last { parent.add(node) } else { roots.append(node) }
             stack.append(node)

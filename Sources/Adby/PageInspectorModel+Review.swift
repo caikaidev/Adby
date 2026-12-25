@@ -112,7 +112,7 @@ extension PageInspectorModel {
         return ReviewDraft(id: UUID().uuidString, isNew: true, pageID: currentPageID, presentation: .popover, target: target,
                            category: Self.defaultCategory(for: focus), severity: .major, expected: "", comment: "",
                            focus: focus, actual: actual, status: .pending, agentNote: "",
-                           crop: DesignReview.cropRect(for: target.bounds, screenWidth: w, screenHeight: h),
+                           crop: DesignReview.cropRect(for: target.screenshotBounds, screenWidth: w, screenHeight: h),
                            createdAt: Date(), node: node)
     }
 
@@ -145,8 +145,8 @@ extension PageInspectorModel {
             let kind = displayBoundsKind(for: node)
             let target = DesignReview.Target(kind: .node, locator: locator(for: node), bounds: bounds,
                                              boundsKind: kind,
-                                             boundsCompleteness: boundsCompleteness,
-                                             captureID: currentCaptureID)
+                                             boundsCompleteness: boundsCompleteness(for: node),
+                                             captureID: currentCaptureID, coordinateSpace: snapshot?.coordinateSpace)
             var actual = actualProperties(of: node)
             if bounds != node.bounds {
                 actual = actual.map { property in
@@ -164,7 +164,7 @@ extension PageInspectorModel {
                 }
             }
             actual.insert(.init(key: "boundsSource", label: L("Bounds Source"),
-                                 value: "\(boundsLabel(for: kind)) · \(boundsCompletenessLabel)"), at: 0)
+                                 value: "\(boundsLabel(for: kind)) · \(boundsCompletenessLabel(for: node))"), at: 0)
             draft = newDraft(target: target, focus: focus, actual: actual, node: node)
             if focus == nil, node.isImageView { draft?.category = .image }
         }
@@ -174,18 +174,19 @@ extension PageInspectorModel {
         beginReviewDraft { [self] in
             guard screenshot != nil, region.width >= 4, region.height >= 4 else { return }
             let nodes = visibleNodes
-            let container = DesignReview.container(of: region, in: nodes)
+            let logicalRegion = coordinateTransform.displayRect(region)
+            let container = DesignReview.container(of: logicalRegion, in: nodes)
             let target = DesignReview.Target(kind: .region,
                                              locator: container.map { DesignReview.Locator(node: $0, fragment: PageInspection.owningFragment(of: $0, in: fragments)?.name) },
-                                             bounds: region, regionTexts: DesignReview.texts(in: region, nodes: nodes),
+                                             bounds: region, regionTexts: DesignReview.texts(in: logicalRegion, nodes: nodes),
                                              boundsKind: .manual, boundsCompleteness: .full,
                                              captureID: currentCaptureID)
             let (w, h) = screenSize
             var actual = [DesignReview.Property(key: "boundsSource", label: L("Bounds Source"),
                                                 value: "\(L("Manual measurement")) · \(L("Full layout bounds"))"),
                           DesignReview.Property(key: "region", label: L("Region"),
-                                                value: L("x %@ y %@ dp, %@ × %@ dp (%@ × %@ px)", dp(region.x), dp(region.y),
-                                                         dp(region.width), dp(region.height), region.width, region.height))]
+                                                value: L("x %@ y %@ dp, %@ × %@ dp (%@ × %@ px)", dp(logicalRegion.x), dp(logicalRegion.y),
+                                                         dp(logicalRegion.width), dp(logicalRegion.height), logicalRegion.width, logicalRegion.height))]
             if w > 0, h > 0, let c = color(atX: region.x + region.width / 2, y: region.y + region.height / 2) {
                 actual.append(.init(key: "centerColor", label: L("Center Color"), value: c.hex))
             }
@@ -198,20 +199,23 @@ extension PageInspectorModel {
     func beginMeasureAnnotation(line: PageInspection.MeasureLine?) {
         beginReviewDraft { [self] in
             guard screenshot != nil, let a = selected, let b = measuredNode,
-                  let ab = displayBounds(of: a), let bb = displayBounds(of: b) else { return }
+                  let ab = displayBounds(of: a), let bb = measureBounds(of: b) else { return }
             let lines = line.map { [$0] } ?? measureEdgeLines
             let measurements = lines.map {
                 DesignReview.Measurement(label: Self.label(for: $0), px: $0.length, dp: dp($0.length),
                                          x1: $0.x1, y1: $0.y1, x2: $0.x2, y2: $0.y2)
             }
+            let aKind = displayBoundsKind(for: a), bKind = measureBoundsKind(for: b)
+            let kind = aKind == .visualEstimate ? aKind : (bKind == .layout ? aKind : bKind)
+            let completeness = boundsCompleteness(for: a) == boundsCompleteness(for: b)
+                ? boundsCompleteness(for: a) : .unknown
             let target = DesignReview.Target(kind: .measure, locator: locator(for: a),
                                              other: DesignReview.Locator(node: b, fragment: PageInspection.owningFragment(of: b, in: fragments)?.name),
                                              bounds: DesignReview.union(ab, bb), measurements: measurements,
-                                             boundsKind: displayBoundsKind(for: a),
-                                             boundsCompleteness: boundsCompleteness,
-                                             captureID: currentCaptureID)
+                                             boundsKind: kind, boundsCompleteness: completeness,
+                                             captureID: currentCaptureID, coordinateSpace: snapshot?.coordinateSpace)
             var actual = [DesignReview.Property(key: "boundsSource", label: L("Bounds Source"),
-                                               value: "\(boundsLabel(for: displayBoundsKind(for: a))) · \(boundsCompletenessLabel)")]
+                                               value: "\(boundsLabel(for: kind)) · \(boundsCompletenessLabel(completeness))")]
             actual += measurements.enumerated().map { i, m in
                 DesignReview.Property(key: "measure.\(i)", label: m.label, value: L("%@ dp (%@ px)", m.dp, m.px))
             }

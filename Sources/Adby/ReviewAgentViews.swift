@@ -306,7 +306,7 @@ struct ReviewVerificationSheet: View {
 
     private func row(_ outcome: ReviewVerification.Outcome) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            if let bounds = outcome.matchedBounds, let crop = inspector.liveCrop(for: bounds) {
+            if let crop = inspector.liveCrop(for: outcome) {
                 Image(nsImage: crop).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
                     .frame(width: 84, height: 64)
                     .background(Theme.canvas)

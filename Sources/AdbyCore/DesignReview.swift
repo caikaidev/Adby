@@ -150,14 +150,23 @@ public enum DesignReview {
         /// Capture the annotation was made on, so a re-check can reject another page.
         public var captureID: String?
 
+        /// Space of node and measure geometry on the original capture.
+        /// Legacy and manually drawn targets use screenshot coordinates for rendering.
+        public var coordinateSpace: PageInspection.CoordinateSpace?
+
+        public var screenshotBounds: PageInspection.Rect {
+            PageInspection.CoordinateTransform(coordinateSpace).screenshotRect(bounds)
+        }
+
         public init(kind: Kind, locator: Locator?, other: Locator? = nil, bounds: PageInspection.Rect,
                     regionTexts: [String] = [], measurements: [Measurement] = [],
                     boundsKind: PageInspection.BoundsKind? = nil,
                     boundsCompleteness: PageInspection.BoundsCompleteness? = nil,
-                    captureID: String? = nil) {
+                    captureID: String? = nil, coordinateSpace: PageInspection.CoordinateSpace? = nil) {
             self.kind = kind; self.locator = locator; self.other = other; self.bounds = bounds
             self.regionTexts = regionTexts; self.measurements = measurements
             self.boundsKind = boundsKind; self.boundsCompleteness = boundsCompleteness; self.captureID = captureID
+            self.coordinateSpace = coordinateSpace
         }
 
         public var displayName: String {

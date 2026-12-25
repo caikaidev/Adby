@@ -132,7 +132,7 @@ enum ReviewRenderer {
     private static func drawTarget(_ a: DesignReview.Annotation, in ctx: CGContext, lineWidth: CGFloat) {
         let color = color(a.severity)
         ctx.saveGState()
-        let b = a.target.bounds
+        let b = a.target.screenshotBounds
         let rect = CGRect(x: b.x, y: b.y, width: b.width, height: b.height)
         if a.target.kind != .measure {
             ctx.setFillColor(color.withAlphaComponent(0.14).cgColor)
@@ -143,19 +143,22 @@ enum ReviewRenderer {
         if a.target.kind != .node { ctx.setLineDash(phase: 0, lengths: [lineWidth * 3, lineWidth * 2]) }
         ctx.stroke(rect.insetBy(dx: lineWidth / 2, dy: lineWidth / 2))
         ctx.setLineDash(phase: 0, lengths: [])
+        let transform = PageInspection.CoordinateTransform(a.target.coordinateSpace)
         for m in a.target.measurements {
+            let start = transform.screenshotPoint(x: m.x1, y: m.y1)
+            let end = transform.screenshotPoint(x: m.x2, y: m.y2)
             ctx.setStrokeColor(NSColor.systemRed.cgColor)
             ctx.setLineWidth(lineWidth)
-            ctx.move(to: CGPoint(x: m.x1, y: m.y1))
-            ctx.addLine(to: CGPoint(x: m.x2, y: m.y2))
+            ctx.move(to: start)
+            ctx.addLine(to: end)
             let horizontal = m.y1 == m.y2
             let tick = lineWidth * 4
-            for p in [CGPoint(x: m.x1, y: m.y1), CGPoint(x: m.x2, y: m.y2)] {
+            for p in [start, end] {
                 ctx.move(to: CGPoint(x: p.x - (horizontal ? 0 : tick), y: p.y - (horizontal ? tick : 0)))
                 ctx.addLine(to: CGPoint(x: p.x + (horizontal ? 0 : tick), y: p.y + (horizontal ? tick : 0)))
             }
             ctx.strokePath()
-            label("\(m.dp)dp", at: CGPoint(x: CGFloat(m.x1 + m.x2) / 2, y: CGFloat(m.y1 + m.y2) / 2),
+            label("\(m.dp)dp", at: CGPoint(x: (start.x + end.x) / 2, y: (start.y + end.y) / 2),
                   size: lineWidth * 9, background: .systemRed)
         }
         ctx.restoreGState()
@@ -163,7 +166,7 @@ enum ReviewRenderer {
 
     /// Pin at the target's top-left corner, kept inside `area`.
     private static func drawPin(_ a: DesignReview.Annotation, radius: Int, area: CGRect) {
-        let p = DesignReview.pinCenter(for: a.target.bounds, radius: radius, screenWidth: Int(area.maxX), screenHeight: Int(area.maxY))
+        let p = DesignReview.pinCenter(for: a.target.screenshotBounds, radius: radius, screenWidth: Int(area.maxX), screenHeight: Int(area.maxY))
         let r = CGFloat(radius)
         let center = CGPoint(x: max(CGFloat(p.x), area.minX + r), y: max(CGFloat(p.y), area.minY + r))
         let circle = NSBezierPath(ovalIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2))

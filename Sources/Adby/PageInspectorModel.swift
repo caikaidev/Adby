@@ -233,8 +233,22 @@ final class PageInspectorModel: ObservableObject {
         }
     }
 
-    var boundsCompletenessLabel: String {
-        switch boundsCompleteness {
+    func rawBoundsKind(for node: Node?) -> PageInspection.BoundsKind {
+        node?.boundsKind ?? boundsKind
+    }
+
+    func boundsCompleteness(for node: Node?) -> PageInspection.BoundsCompleteness {
+        node?.boundsKind == .accessibility ? .unknown : boundsCompleteness
+    }
+
+    var boundsCompletenessLabel: String { boundsCompletenessLabel(for: nil) }
+
+    func boundsCompletenessLabel(for node: Node?) -> String {
+        boundsCompletenessLabel(boundsCompleteness(for: node))
+    }
+
+    func boundsCompletenessLabel(_ completeness: PageInspection.BoundsCompleteness) -> String {
+        switch completeness {
         case .full: return L("Full layout bounds")
         case .clipped: return L("Clipped bounds")
         case .unknown: return L("Clipping unknown")
@@ -313,27 +327,35 @@ final class PageInspectorModel: ObservableObject {
         return displayBounds(of: node)
     }
 
-    /// Bounds used for display and measurement. Accessibility boxes may be
-    /// tightened to visible screenshot content, but hit-testing and locators keep
-    /// using the original box.
+    var coordinateTransform: PageInspection.CoordinateTransform { .init(snapshot?.coordinateSpace) }
+
+    /// Bounds used for display and measurement, in logical display pixels.
     func displayBounds(of node: Node?) -> PageInspection.Rect? {
         guard let node, let original = node.bounds else { return nil }
-        guard tightenAccessibilityToContent, boundsKind == .accessibility, !node.hasViewProperties else {
-            return original
-        }
-        return visualBounds(of: node) ?? original
+        return enabledVisualBounds(of: node) ?? original
     }
 
     func displayBoundsKind(for node: Node?) -> PageInspection.BoundsKind {
-        guard let node, boundsKind == .accessibility, tightenAccessibilityToContent,
-              !node.hasViewProperties, visualBounds(of: node) != nil else { return boundsKind }
+        guard let node, enabledVisualBounds(of: node) != nil else { return rawBoundsKind(for: node) }
         return .visualEstimate
+    }
+
+    func measureBoundsKind(for node: Node) -> PageInspection.BoundsKind {
+        if let selected, selected.ancestry.contains(where: { $0 === node }) { return rawBoundsKind(for: node) }
+        return displayBoundsKind(for: node)
+    }
+
+    private func enabledVisualBounds(of node: Node) -> PageInspection.Rect? {
+        guard tightenAccessibilityToContent, rawBoundsKind(for: node) == .accessibility,
+              !node.hasViewProperties else { return nil }
+        return visualBounds(of: node)
     }
 
     private func visualBounds(of node: Node) -> PageInspection.Rect? {
         if let cached = visualBoundsByNode[node.id] { return cached }
         if visualBoundsMisses.contains(node.id) { return nil }
-        guard let bitmap, let bounds = node.bounds, let space = snapshot?.coordinateSpace else {
+        guard let bitmap, let bounds = node.bounds, let space = snapshot?.coordinateSpace, let density,
+              ScreenshotContentBounds.isPossibleTouchTarget(node, density: density) else {
             visualBoundsMisses.insert(node.id)
             return nil
         }
@@ -447,6 +469,11 @@ final class PageInspectorModel: ObservableObject {
             }
             group.enter()
             DispatchQueue.global().async {
+                r.displayInfoOut = String(decoding: Self.run("adb", ["-s", serial, "shell", "dumpsys", "display"], env: environment, timeout: 10, cancellation: cancellation).1, as: UTF8.self)
+                group.leave()
+            }
+            group.enter()
+            DispatchQueue.global().async {
                 r.activityOut = String(decoding: Self.run("adb", ["-s", serial, "shell", "dumpsys", "activity", "activities"], env: environment, timeout: 15, cancellation: cancellation).1, as: UTF8.self)
                 let target = PageInspection.parseResumedActivity(r.activityOut)?.package ?? package
                 let dump = Self.dumpLayout(serial: serial, package: target, cli: cli, env: environment, cancellation: cancellation)
@@ -466,6 +493,7 @@ final class PageInspectorModel: ObservableObject {
             let parsedDensity = PageInspection.parseDensity(r.densityOut)
             let parsedFontScale = Double(r.fontScaleOut.trimmingCharacters(in: .whitespacesAndNewlines))
             let displaySize = PageInspection.parseDisplaySize(r.displaySizeOut)
+            let displayInfo = PageInspection.parseDisplayInfo(r.displayInfoOut)
             let shot = r.shot, layout = r.layout, backend = r.backend, pageKind = r.pageKind
             Task { @MainActor in
                 guard !cancellation.isCancelled, self.captureEpoch == epoch else {
@@ -474,7 +502,7 @@ final class PageInspectorModel: ObservableObject {
                 }
                 self.finishCapture(serial: serial, shot: shot, afterShot: afterShot, layout: layout, backend: backend,
                                    pageKind: pageKind, density: parsedDensity, fontScale: parsedFontScale,
-                                   displaySize: displaySize, activity: resumed, package: package)
+                                   displaySize: displaySize, displayInfo: displayInfo, activity: resumed, package: package)
                 DiagnosticLog.shared.info("inspector", "Capture finished · \(DiagnosticLog.duration(since: started)) · layout \(backend.isEmpty ? "failed" : backend) · density \(parsedDensity.map(String.init) ?? "unknown") · Activity \(resumed.map { "\($0.package)/\($0.simpleName)" } ?? "unidentified") · screenshot \(Int(self.pixelSize.width))×\(Int(self.pixelSize.height)) · visible views \(self.visibleNodes.count)")
                 if let resumed { self.loadFragments(serial: serial, activity: resumed, epoch: epoch) }
             }
@@ -484,7 +512,7 @@ final class PageInspectorModel: ObservableObject {
     private func finishCapture(serial: String, shot: Data, afterShot: Data,
                                layout: Result<PageInspection.Snapshot, Error>, backend: String,
                                pageKind: PageInspection.PageKind, density: Int?, fontScale: Double?,
-                               displaySize: PageInspection.DisplaySize?,
+                               displaySize: PageInspection.DisplaySize?, displayInfo: PageInspection.CoordinateSpace?,
                                activity: PageInspection.ActivityName?, package: String) {
         isCapturing = false
         capturedSerial = serial
@@ -529,16 +557,12 @@ final class PageInspectorModel: ObservableObject {
             captured.captureStability = stability
             captureStability = stability
             if pixelSize.width > 0, pixelSize.height > 0 {
-                let shotWidth = Int(pixelSize.width), shotHeight = Int(pixelSize.height)
-                if let displaySize, !displaySize.matchesScreenshot(width: shotWidth, height: shotHeight) {
-                    problems.append(L("Screenshot %@×%@ does not match display %@×%@; measurements may be offset",
-                                      shotWidth, shotHeight, displaySize.width, displaySize.height))
-                }
-                captured.coordinateSpace = .init(width: displaySize?.width ?? shotWidth,
-                                                 height: displaySize?.height ?? shotHeight,
-                                                 density: density,
-                                                 screenshotWidth: shotWidth, screenshotHeight: shotHeight,
-                                                 fontScale: fontScale)
+                let space = PageInspection.captureSpace(
+                    screenshot: .init(width: Int(pixelSize.width), height: Int(pixelSize.height)),
+                    naturalDisplay: displaySize, displayInfo: displayInfo,
+                    hierarchyRotation: captured.coordinateSpace?.rotation, density: density, fontScale: fontScale)
+                captured.coordinateSpace = space
+                self.density = space.density
             }
             snapshotDiff = Self.diff(from: snapshot, to: captured)
             snapshot = captured
@@ -605,8 +629,14 @@ final class PageInspectorModel: ObservableObject {
         selected.flatMap { PageInspection.owningFragment(of: $0, in: fragments) }
     }
 
+    private func candidates(atPixelX x: Int, y: Int) -> [Node] {
+        let p = coordinateTransform.displayPoint(x: x, y: y)
+        return snapshot?.candidates(x: p.x, y: p.y, applicationOnly: applicationOnly,
+                                    contentBounds: enabledVisualBounds(of:)) ?? []
+    }
+
     func node(atPixelX x: Int, y: Int) -> Node? {
-        snapshot?.hitTest(x: x, y: y, applicationOnly: applicationOnly)
+        candidates(atPixelX: x, y: y).first
     }
 
     func click(pixelX x: Int, y: Int) {
@@ -621,7 +651,7 @@ final class PageInspectorModel: ObservableObject {
         if repeated, canCycleCandidates {
             cycleCandidate(by: 1)
         } else {
-            let candidates = snapshot?.candidates(x: x, y: y, applicationOnly: applicationOnly) ?? []
+            let candidates = candidates(atPixelX: x, y: y)
             pickCandidates = candidates
             pickCandidateIndex = 0
             lastPickPoint = point
@@ -719,7 +749,7 @@ final class PageInspectorModel: ObservableObject {
         lines.append(node.idName.isEmpty ? node.simpleClassName : "\(node.simpleClassName) #\(node.idName)")
         if let b = displayBounds(of: node) {
             let kind = displayBoundsKind(for: node)
-            lines.append(L("Bounds: %@ · %@", boundsLabel(for: kind), boundsCompletenessLabel))
+            lines.append(L("Bounds: %@ · %@", boundsLabel(for: kind), boundsCompletenessLabel(for: node)))
             if kind == .visualEstimate {
                 lines.append(L("Estimated from the screenshot; not a layout value. Automatic verification stays manual."))
             }
@@ -922,6 +952,10 @@ final class PageInspectorModel: ObservableObject {
                     let (result, backend) = dumpAccessibilityLayout(serial: serial, cli: cli, env: env, cancellation: cancellation)
                     let accessibility = try? result.get()
                     let kind = PageInspection.Snapshot.classifyPage(native: snapshot, accessibility: accessibility, package: package)
+                    if kind == .mixed, let accessibility {
+                        let merged = snapshot.mergingComposeSemantics(accessibility, package: package)
+                        return (.success(merged), "JDWP + " + backend, kind)
+                    }
                     if let accessibility, snapshot.prefersComposeAccessibility(accessibility, package: package) {
                         DiagnosticLog.shared.info("inspector", "Compose host detected; using finer accessibility targets from \(backend) · page kind \(kind.rawValue)")
                         return (.success(accessibility), L("%@ (Compose semantics)", backend), kind)
@@ -1042,6 +1076,7 @@ private final class CaptureResults: @unchecked Sendable {
     var shot = Data()
     var densityOut = ""
     var displaySizeOut = ""
+    var displayInfoOut = ""
     var fontScaleOut = ""
     var activityOut = ""
     var layout: Result<PageInspection.Snapshot, Error> = .failure(PageInspection.ParseErrorBox(L("Not run")))

@@ -6,9 +6,7 @@ import AdbyCore
 
 @MainActor
 final class InspectorSpacingMeasurementTests: XCTestCase {
-    /// Compose semantics report a card and an avatar; the card's visible content
-    /// starts at the avatar, so tightening it would report a 0 dp top inset.
-    /// Measuring an ancestor must use its raw rectangle instead.
+    /// The card's layout is needed for both the preview and the saved spacing annotation.
     func testMeasuringParentUsesRawBoundsNotScreenshotContent() async throws {
         Localization.shared.use(.english)
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -24,10 +22,10 @@ final class InspectorSpacingMeasurementTests: XCTestCase {
 
         let hierarchy = """
         <hierarchy rotation="0">
-          <node index="0" text="" class="android.widget.FrameLayout" bounds="[0,0][1080,2340]">
-            <node index="0" text="" class="android.view.View" bounds="[45,281][1035,1047]">
-              <node index="0" text="" class="android.view.View" bounds="[456,382][625,551]" />
-              <node index="1" text="sample.user" class="android.widget.TextView" bounds="[466,541][615,676]" />
+          <node index="0" text="" class="android.widget.FrameLayout" bounds="[0,0][2160,4680]">
+            <node index="0" text="" class="android.view.View" bounds="[90,562][2070,2094]">
+              <node index="0" text="" class="android.view.View" bounds="[912,764][1250,1102]" />
+              <node index="1" text="sample.user" class="android.widget.TextView" bounds="[932,1082][1230,1352]" />
             </node>
           </node>
         </hierarchy>
@@ -41,8 +39,8 @@ final class InspectorSpacingMeasurementTests: XCTestCase {
             echo 'topResumedActivity=ActivityRecord{123 u0 com.example/.ui.LogoutActivity t1}' ;;
           *"dumpsys -t 60 activity top") echo '' ;;
           *"uiautomator dump"*) /bin/cat "$FIXTURE_XML" ;;
-          *"wm density") echo 'Physical density: 450' ;;
-          *"wm size") echo 'Physical size: 1080x2340' ;;
+          *"wm density") echo 'Physical density: 900' ;;
+          *"wm size") echo 'Physical size: 2160x4680' ;;
           *"font_scale") echo '1.0' ;;
         esac
         """.write(to: adb, atomically: true, encoding: .utf8)
@@ -56,21 +54,29 @@ final class InspectorSpacingMeasurementTests: XCTestCase {
             environment: ["PATH": root.path, "FIXTURE_PNG": screenshot.path, "FIXTURE_XML": xml.path])
         try await waitUntil { inspector.screenshot != nil && !inspector.visibleNodes.isEmpty }
 
-        let avatar = try XCTUnwrap(inspector.visibleNodes.first { $0.bounds?.width == 169 })
+        let avatar = try XCTUnwrap(inspector.visibleNodes.first { $0.bounds?.width == 338 })
         let card = try XCTUnwrap(avatar.parent)
-        XCTAssertEqual(card.bounds, PageInspection.Rect(x: 45, y: 281, width: 990, height: 766))
+        XCTAssertEqual(card.bounds, PageInspection.Rect(x: 90, y: 562, width: 1980, height: 1532))
 
-        // The screenshot-tightened box starts at the avatar, which is what made
-        // the inset look like 0 dp.
-        XCTAssertEqual(inspector.displayBounds(of: card)?.y, 381)
+        XCTAssertEqual(inspector.displayBounds(of: card), card.bounds)
 
+        XCTAssertTrue(inspector.node(atPixelX: 490, y: 400) === avatar)
         inspector.selected = avatar
         inspector.measureTarget = card
-        XCTAssertEqual(inspector.measureBounds(of: card)?.y, 281)
+        XCTAssertEqual(inspector.measureBounds(of: card)?.y, 562)
         XCTAssertEqual(inspector.measureRelation, .contains)
         let top = try XCTUnwrap(inspector.measureLines.first { $0.axis == .vertical && $0.kind == .leading })
-        XCTAssertEqual(top.length, 101)
+        XCTAssertEqual(top.length, 202)
         XCTAssertEqual(inspector.dp(top.length), "36")
+
+        inspector.beginMeasureAnnotation(line: top)
+        try await waitUntil { inspector.draft != nil }
+        let target = try XCTUnwrap(inspector.draft?.target)
+        XCTAssertEqual(target.bounds, card.bounds)
+        XCTAssertEqual(target.screenshotBounds, .init(x: 45, y: 281, width: 990, height: 766))
+        XCTAssertEqual(target.measurements.map(\.px), [top.length])
+        XCTAssertEqual(target.measurements.first?.y1, top.y1)
+        XCTAssertEqual(target.measurements.first?.y2, top.y2)
     }
 
     private func cardBitmap() -> NSBitmapImageRep {

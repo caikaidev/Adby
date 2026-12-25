@@ -92,7 +92,6 @@
 "Overlap: %@ × %@ dp" = "交叠：%@ × %@ dp";
 "Bounds: %@ · %@" = "边界：%@ · %@";
 "The new capture uses %@ bounds; confirm the result manually" = "新抓取使用的是 %@ 边界，请人工确认结果";
-"Screenshot %@×%@ does not match display %@×%@; measurements may be offset" = "截图 %@×%@ 与显示尺寸 %@×%@ 不一致，测量可能偏移";
 "This annotation was saved with %@ bounds; automatic comparison is not available" = "该标注保存的是 %@ 边界，无法自动比较";
 "Unavailable" = "不可获取";
 "Selected View" = "当前控件";

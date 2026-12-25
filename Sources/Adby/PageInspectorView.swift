@@ -365,7 +365,7 @@ struct ScreenshotCanvas: View {
     }
 
     private func anchorRect(scale: CGFloat, size: CGSize) -> CGRect {
-        guard let b = inspector.draft?.target.bounds else { return CGRect(x: size.width / 2, y: size.height / 2, width: 1, height: 1) }
+        guard let b = inspector.draft?.target.screenshotBounds else { return CGRect(x: size.width / 2, y: size.height / 2, width: 1, height: 1) }
         return rect(b, scale).intersection(CGRect(origin: .zero, size: size)).standardized
     }
 
@@ -395,7 +395,7 @@ struct ScreenshotCanvas: View {
         let px = inspector.pixelSize
         let radius = CGFloat(ReviewRenderer.pinRadius(screenWidth: Int(px.width)))
         ForEach(annotations) { a in
-            let r = rect(a.target.bounds, scale)
+            let r = rect(a.target.screenshotBounds, scale)
             let focused = inspector.focusedAnnotationID == a.id
             Rectangle()
                 .fill(a.target.kind == .measure ? Color.clear : a.severity.color.opacity(focused ? 0.22 : 0.10))
@@ -413,7 +413,7 @@ struct ScreenshotCanvas: View {
 
     private func pinPoint(_ a: DesignReview.Annotation, radius: Int, diameter d: CGFloat, scale: CGFloat, size: CGSize) -> CGPoint {
         let px = inspector.pixelSize
-        let c = DesignReview.pinCenter(for: a.target.bounds, radius: radius, screenWidth: Int(px.width), screenHeight: Int(px.height))
+        let c = DesignReview.pinCenter(for: a.target.screenshotBounds, radius: radius, screenWidth: Int(px.width), screenHeight: Int(px.height))
         let x = min(max(CGFloat(c.x) * scale, d / 2), size.width - d / 2)
         let y = min(max(CGFloat(c.y) * scale, d / 2), size.height - d / 2)
         return CGPoint(x: x, y: y)
@@ -432,11 +432,12 @@ struct ScreenshotCanvas: View {
 
     @ViewBuilder private func measureOverlay(scale: CGFloat) -> some View {
         let lines = inspector.measureLines
+        let transform = inspector.coordinateTransform
         let showLabels = inspector.compactMeasureSummary == nil
         Path { path in
             for line in lines {
-                let a = CGPoint(x: CGFloat(line.x1) * scale, y: CGFloat(line.y1) * scale)
-                let b = CGPoint(x: CGFloat(line.x2) * scale, y: CGFloat(line.y2) * scale)
+                let a = transform.screenshotPoint(x: line.x1, y: line.y1).applying(.init(scaleX: scale, y: scale))
+                let b = transform.screenshotPoint(x: line.x2, y: line.y2).applying(.init(scaleX: scale, y: scale))
                 path.move(to: a); path.addLine(to: b)
                 // End ticks perpendicular to the line.
                 let horizontal = line.axis == .horizontal
@@ -455,8 +456,8 @@ struct ScreenshotCanvas: View {
                     .padding(.horizontal, 3)
                     .background(Theme.danger, in: RoundedRectangle(cornerRadius: 2))
                     .fixedSize()
-                    .position(x: CGFloat(line.x1 + line.x2) / 2 * scale + (line.axis == .vertical ? 14 : 0),
-                              y: CGFloat(line.y1 + line.y2) / 2 * scale - (line.axis == .horizontal ? 9 : 0))
+                    .position(x: CGFloat(line.x1 + line.x2) / 2 * scale * transform.scaleX + (line.axis == .vertical ? 14 : 0),
+                              y: CGFloat(line.y1 + line.y2) / 2 * scale * transform.scaleY - (line.axis == .horizontal ? 9 : 0))
             }
         }
     }
@@ -465,26 +466,41 @@ struct ScreenshotCanvas: View {
         CGRect(x: CGFloat(b.x) * scale, y: CGFloat(b.y) * scale, width: CGFloat(b.width) * scale, height: CGFloat(b.height) * scale)
     }
 
+    private func displayRect(_ b: PageInspection.Rect, _ scale: CGFloat) -> CGRect {
+        let transform = inspector.coordinateTransform
+        return CGRect(x: CGFloat(b.x) * transform.scaleX * scale, y: CGFloat(b.y) * transform.scaleY * scale,
+                      width: CGFloat(b.width) * transform.scaleX * scale, height: CGFloat(b.height) * transform.scaleY * scale)
+    }
+
     @ViewBuilder private func overlay(scale: CGFloat) -> some View {
         ZStack(alignment: .topLeading) {
             if inspector.showAllBounds {
                 Path { path in
-                    for node in inspector.visibleNodes { path.addRect(rect(node.bounds!, scale)) }
+                    for node in inspector.visibleNodes {
+                        if let bounds = inspector.displayBounds(of: node) { path.addRect(displayRect(bounds, scale)) }
+                    }
                 }
                 .stroke(Color.pink.opacity(0.55), lineWidth: 0.5)
             }
             if let hovered = inspector.hovered, hovered !== inspector.selected,
                let b = inspector.displayBounds(of: hovered) {
-                let r = rect(b, scale)
+                let r = displayRect(b, scale)
                 Rectangle()
                     .stroke(Theme.accent, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                     .frame(width: r.width, height: r.height)
                     .offset(x: r.minX, y: r.minY)
             }
             if let selected = inspector.selected, let b = inspector.displayBounds(of: selected) {
-                let r = rect(b, scale)
+                let r = displayRect(b, scale)
+                if let original = selected.bounds, original != b {
+                    let raw = displayRect(original, scale)
+                    Rectangle()
+                        .stroke(Color.blue.opacity(0.55), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                        .frame(width: raw.width, height: raw.height)
+                        .offset(x: raw.minX, y: raw.minY)
+                }
                 if let parent = selected.parent?.bounds {
-                    let pr = rect(parent, scale)
+                    let pr = displayRect(parent, scale)
                     Rectangle()
                         .stroke(Color.orange.opacity(0.8), style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
                         .frame(width: pr.width, height: pr.height)
@@ -503,7 +519,7 @@ struct ScreenshotCanvas: View {
                 }()
                 let compactSuffix = inspector.compactMeasureSummary.map { " · \($0)" } ?? ""
                 let labelBounds = inspector.measuredNode == nil ? b : (inspector.measureUnion ?? b)
-                let lr = rect(labelBounds, scale)
+                let lr = displayRect(labelBounds, scale)
                 Text("\(inspector.dp(b.width)) × \(inspector.dp(b.height)) dp\(overlapSuffix)\(compactSuffix)")
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
                     .foregroundStyle(.white)
@@ -514,13 +530,13 @@ struct ScreenshotCanvas: View {
                     .offset(x: lr.minX, y: lr.minY >= 18 ? lr.minY - 18 : lr.maxY + 2)
             }
             if let other = inspector.measuredNode, let b = inspector.measureBounds(of: other) {
-                let r = rect(b, scale)
+                let r = displayRect(b, scale)
                 Rectangle()
                     .stroke(Theme.danger, lineWidth: 1.5)
                     .frame(width: r.width, height: r.height)
                     .offset(x: r.minX, y: r.minY)
                 if inspector.measureRelation == .overlapping, let overlap = inspector.measureOverlap, !inspector.showEdgeOffsets {
-                    let o = rect(overlap, scale)
+                    let o = displayRect(overlap, scale)
                     Rectangle()
                         .fill(Theme.danger.opacity(0.12))
                         .overlay(Rectangle().stroke(Theme.danger, lineWidth: 1))
@@ -939,7 +955,7 @@ struct InspectorSidebar: View {
                 if inspector.captureStability == .changed {
                     note(L("The page changed while capturing; measurements may be offset."))
                 }
-                if inspector.boundsKind == .accessibility {
+                if inspector.boundsKind == .accessibility || inspector.visibleNodes.contains(where: { $0.boundsKind == .accessibility }) {
                     Toggle(L("Tighten accessibility boxes to visible content"),
                            isOn: $inspector.tightenAccessibilityToContent)
                         .toggleStyle(.checkbox).font(SideFont.caption)
@@ -1004,10 +1020,10 @@ struct InspectorSidebar: View {
         card("size", L("Size & Position")) {
             let shownKind = inspector.displayBoundsKind(for: node)
             if let b = inspector.displayBounds(of: node) {
-                row(L("Bounds Source"), "\(inspector.boundsLabel(for: shownKind)) · \(inspector.boundsCompletenessLabel)", mono: true)
+                row(L("Bounds Source"), "\(inspector.boundsLabel(for: shownKind)) · \(inspector.boundsCompletenessLabel(for: node))", mono: true)
                 if shownKind == .visualEstimate {
                     note(L("Estimated from the screenshot; not a layout value. Automatic verification stays manual."))
-                } else if inspector.boundsKind == .accessibility && inspector.tightenAccessibilityToContent {
+                } else if shownKind == .accessibility && inspector.tightenAccessibilityToContent {
                     note(L("No visible content estimate for this node; using the accessibility box."))
                 }
                 metric(L("Width × Height"), "\(inspector.dp(b.width)) × \(inspector.dp(b.height)) dp", "\(b.width) × \(b.height) px", annotate: annotate("size"))
