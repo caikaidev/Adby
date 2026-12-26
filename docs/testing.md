@@ -2,21 +2,39 @@
 
 ## Compose capture and measurement
 
-`swift test --filter 'ComposeCaptureModelTests|ScreenshotContentBoundsTests|ScreenshotMotionDetectorTests|ReviewVerificationTests|DesignReviewTests|LocalizationTests'`
+`swift test --filter 'ComposeCaptureModelTests|ComposeNavigationTests|ScreenshotContentBoundsTests|ScreenshotMotionDetectorTests|ReviewVerificationTests|DesignReviewTests|LocalizationTests'`
 covers page classification (XML, Compose semantics, host only, mixed, unconfirmed),
 bounds provenance, overlap/containment geometry, candidate hit order, screenshot
 content estimation (including neighbour exclusion and PNG orientation), coarse
 motion detection, compact labels, manual verification for accessibility/estimated
-bounds, target metadata round-trips, and full zh-Hans coverage. The full suite
-currently passes 431 tests with 4 environment skips.
+bounds, target metadata round-trips, and full zh-Hans coverage.
 
 Compose pages do not expose layout padding/font/color data. The inspector labels
-accessibility boxes and screenshot estimates, forbids their automatic verification,
-and uses one primary backend for mixed pages. Real-device scenarios that were not
-run (pure XML measurement, dialogs, clipping, font scaling, external displays,
-Inspector timeout) remain unverified; do not replace them with fixture-only
-passes. `./run.sh` followed by a capture is still required for any
+accessibility boxes and screenshot estimates and excludes them from automatic
+verification. Native Views on mixed pages keep their JDWP properties.
+
+Pure XML measurement, dialogs, clipping, font scaling, external displays and
+Inspector timeout still need device checks. `./run.sh` followed by a capture is still required for any
 interaction, export, or fix-verification claim.
+
+### Compose to mixed navigation
+
+Use a debuggable app with two Activities. The first shows a Compose card with
+five child targets. The second shows the same card in a ComposeView between
+two native labels. Run these steps in portrait and landscape.
+
+1. Capture the first Activity with system bars visible. Expect **Compose semantics**
+   and six selectable targets, including the card.
+2. Keep that Activity on the back stack and open the second. Expect **Mixed XML
+   and Compose**. Select both labels and the host using layout bounds. Check
+   that all six accessibility targets belong to the foreground host. Cycle
+   candidates where bounds overlap.
+3. Go back and repeat twice without stopping the process. Check the page kind
+   and targets after each transition. Compare with a cold start of the second
+   Activity in the same orientation. All nine target rectangles should match.
+4. From the first Activity, open three instances of the second without going
+   back. Capture each one. Check that the six targets appear only under the
+   visible host even when earlier instances share its title and bounds.
 
 ## Inspector spacing evidence
 
