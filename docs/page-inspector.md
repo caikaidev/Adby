@@ -1,11 +1,12 @@
 # Page inspector and design review
 
-When JDWP finds a visible Compose host, the inspector also reads the accessibility tree.
+When JDWP finds a visible Jetpack Compose host, the inspector also reads the accessibility tree. System bar backgrounds attached to DecorView do not count as app content.
 
-- On a **Compose semantics** page, you can select individual targets such as text and buttons. Their rectangles come from accessibility. If the tree exposes no finer targets, **Compose host only** keeps the native host measurements. System bar backgrounds attached to DecorView do not count as app content.
-- On a **Mixed XML and Compose** page, the inspector keeps native View properties and adds accessibility targets under the matching Compose host. An earlier Activity can remain in the snapshot with its entire window hidden. The inspector excludes that window when matching hosts, even if its bounds match the current screen.
+- **Compose semantics** lets you click individual targets such as text and buttons or right-click them to annotate. These targets have accessibility bounds and lack JDWP View properties.
+- **Compose host only** means the accessibility tree exposes no finer targets. Measurements describe the native host.
+- **Mixed XML and Compose** keeps JDWP properties for native views, including XML controls layered over a full-screen ComposeView. The inspector adds accessibility targets under the matching Compose host. When you switch Activities, an earlier window may remain hidden in the snapshot. The inspector excludes hidden windows from host matching even when their bounds match the current screen.
 
-Each capture also reports its page type (**XML**, **Compose semantics**, **Compose host only**, **Mixed XML and Compose** or **Unconfirmed**) and the source of its rectangles (**Layout box** or **Accessibility box**). Accessibility rectangles may be merged, expanded for touch targets or clipped, so they are labelled and excluded from automatic verification. When two measured rectangles overlap, the inspector shows the intersection instead of presenting edge offsets as spacing; **Show edge offsets** reveals the raw offsets.
+Each capture reports its page type and the source of its rectangles (**Layout box** or **Accessibility box**). Accessibility rectangles may be merged, expanded for touch targets or clipped, so the inspector labels them and excludes them from automatic verification. When two measured rectangles overlap, the inspector shows the intersection. **Show edge offsets** reveals the raw offsets.
 
 Click **Inspect** in the toolbar (or in the mirror column header, ⌘R) to start a fresh walkthrough, even if inspect mode is already showing. Inspect mode lives in the main window's [mirror column](workspace.md#mirror): the live video is replaced by the lossless screenshot, the details sidebar opens to its right, and the column widens, narrowing the terminal down to its minimum width if needed. The inspector toolbar (**Capture Page**, **App Windows Only**, **Show All Bounds**, **Annotate**, **Refresh Page**) appears at the top of the column only in inspect mode. Press **Esc** or click **Exit Inspect** to save any open annotation and return to the live mirror; if the annotation can't be saved, inspect mode stays open with your input. The video session stays connected while you inspect. There is no separate inspector window. Use **Review History** next to the sidebar tabs to switch to a saved walkthrough. The inspector answers questions such as "how big is this, what color is that" without Android Studio:
 
@@ -31,6 +32,12 @@ Theme colors and shared views often live in libraries that are not inside the pr
 ```
 
 Limitations: picked colors are screenshot pixels blended with alpha, shadows and gradients, so translucent resources are never matched and several resources can share one value. Jetpack Compose screens expose semantics nodes without view ids unless the app sets `testTagsAsResourceId`, so the text search is the main way to locate them.
+
+### Selecting overlapping views
+
+If the native View tree contains only page-sized layers and system bar backgrounds, the inspector also checks the app's accessibility tree for smaller targets. It switches to accessibility when it finds them. In that case the sidebar reports accessibility bounds and View properties are unavailable.
+
+Within the frontmost window at the pointer, the inspector prefers individual controls over layers that cover most of the page. A click in the extra touch area around an icon still selects the icon if only page-sized layers are underneath. To select a different view at the same point, click again quickly or use the arrows next to **Overlapping targets** in the sidebar. If the app exposes only a single host view, you can drag a region in **Annotate** mode.
 
 ## Design review annotations
 
@@ -75,7 +82,7 @@ The JSON schema remains `android-design-review/1`; old annotation statuses and n
 - Compose captures read the accessibility tree, not the Compose layout tree. They do not provide modifier padding, margins, text size, text color, background, or composable names. **Screenshot content box** values are estimates from visible pixels, not layout values, and are excluded from automatic verification.
 - If multiple visible windows or overlapping Compose hosts make a match ambiguous, the inspector skips the affected targets. Use a region annotation or check the area manually.
 - Compose Inspector is not independently available in the inspected debug app; Android Studio can inject its own agent, but this inspector does not.
-- Display ID and rotation are not captured yet. A screenshot whose size does not match the reported display is flagged, but coordinates are not transformed automatically.
+- The inspector uses the default display and scales between display coordinates and screenshot pixels. Rotation metadata may be unavailable on some devices.
 - When the page changes during capture, the capture is flagged and fix verification falls back to manual. Animation is not paused first.
 - Overlapping targets can be cycled at the same click point. There is no general z-order model or occlusion detection beyond that.
 - The Android CLI sample did not expose `testTag`; Compose source mapping still relies mainly on visible text and optional `testTagsAsResourceId`.

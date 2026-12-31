@@ -50,6 +50,25 @@ final class ComposeCaptureModelTests: XCTestCase {
         XCTAssertEqual(P.Snapshot.classifyPage(native: native, accessibility: finer, package: "com.demo"), .mixed)
     }
 
+    func testNativeSiblingInsideComposeBoundsKeepsViewProperties() throws {
+        let native = try nativeSnapshot(extraXML: """
+        android.widget.TextView@3 layout:getLocationOnScreen_x()=1,0 layout:getLocationOnScreen_y()=2,40 layout:getWidth()=3,320 layout:getHeight()=2,32 text:mText=4,Home
+        """)
+        let accessibility = try accessibilitySnapshot("""
+        <node class="android.view.View" text="Action" bounds="[20,100][150,148]" />
+        <node class="android.widget.TextView" text="Home" bounds="[0,40][320,72]" />
+        """)
+        XCTAssertEqual(P.Snapshot.classifyPage(native: native, accessibility: accessibility, package: "com.demo"), .mixed)
+        let merged = native.mergingComposeSemantics(accessibility, package: "com.demo")
+        let home = try XCTUnwrap(merged.hitTest(x: 10, y: 55, applicationOnly: true))
+        XCTAssertEqual(home.viewHash, "3")
+        XCTAssertEqual(home.text, "Home")
+        XCTAssertEqual(merged.nodes(applicationOnly: true).filter { $0.text == "Home" }.count, 1)
+        let action = try XCTUnwrap(merged.hitTest(x: 60, y: 120, applicationOnly: true))
+        XCTAssertEqual(action.text, "Action")
+        XCTAssertEqual(action.boundsKind, .accessibility)
+    }
+
     func testDecorBarBackgroundsDoNotMakeComposePageMixed() throws {
         let dump = """
         com.android.internal.policy.DecorView@1 layout:getLocationOnScreen_x()=1,0 layout:getLocationOnScreen_y()=1,0 layout:getWidth()=3,320 layout:getHeight()=3,640
@@ -59,6 +78,7 @@ final class ComposeCaptureModelTests: XCTestCase {
         DONE.
         """
         let native = try P.parseViewDumps([("Demo", Data(dump.utf8))], package: "com.demo")
+        XCTAssertFalse(native.hasLocalTargets())
         let finer = try accessibilitySnapshot("""
         <node text="Profile" bounds="[24,70][120,110]" />
         """)
@@ -225,6 +245,64 @@ final class ComposeCaptureModelTests: XCTestCase {
             $0.text == "overlay child" ? .init(x: 20, y: 20, width: 25, height: 25) : nil
         }
         XCTAssertEqual(hits.map(\.text), ["overlay", "underlay", "", "overlay child"])
+    }
+
+    func testPageSizedSiblingDoesNotMaskControlsButRemainsSelectable() throws {
+        let snapshot = try accessibilitySnapshot("""
+        <node class="android.view.View" bounds="[0,40][320,620]">
+          <node class="android.widget.TextView" text="Title" bounds="[16,60][100,90]" />
+          <node class="android.widget.Button" text="Save" bounds="[16,110][100,160]" />
+        </node>
+        <node class="android.view.View" resource-id="overlay" bounds="[0,40][320,620]" />
+        """)
+        let title = snapshot.candidates(x: 30, y: 80, applicationOnly: true)
+        XCTAssertEqual(title.first?.text, "Title")
+        XCTAssertEqual(title.map(\.idName), ["", "overlay", "", ""])
+        XCTAssertEqual(snapshot.hitTest(x: 30, y: 130, applicationOnly: true)?.text, "Save")
+        XCTAssertEqual(snapshot.hitTest(x: 200, y: 400, applicationOnly: true)?.idName, "overlay")
+    }
+
+    func testTouchPaddingStillBeatsPageWhenThereIsNoOtherContent() throws {
+        let snapshot = try accessibilitySnapshot("""
+        <node class="android.view.View" clickable="true" content-desc="Close" bounds="[20,60][68,108]" />
+        """)
+        let hits = snapshot.candidates(x: 22, y: 62, applicationOnly: true) {
+            $0.isAccessibilityActionable ? .init(x: 30, y: 70, width: 28, height: 28) : nil
+        }
+        XCTAssertEqual(hits.map(\.contentDescription), ["Close", ""])
+    }
+
+    func testPageSizedDialogDoesNotExposeControlsInAnotherWindow() throws {
+        let snapshot = try P.parseAndroidCLILayout(Data("""
+        [{"type":"APPLICATION","layer":0,"content":[
+           {"bounds":"[0,0][320,640]","children":[{"text":"Behind","bounds":"[10,50][80,90]"}]}]},
+         {"type":"APPLICATION","layer":1,"content":[
+           {"class":"android.widget.FrameLayout","bounds":"[0,0][320,640]"}]}]
+        """.utf8))
+        let hits = snapshot.candidates(x: 30, y: 70, applicationOnly: true)
+        XCTAssertEqual(hits.map(\.simpleClassName), ["FrameLayout"])
+    }
+
+    func testPageOnlyCaptureCanGainControlsFromAccessibility() throws {
+        let native = try nativeSnapshot(compose: false, extraXML: """
+        com.demo.DrawingSurface@2 layout:getLocationOnScreen_x()=1,0 layout:getLocationOnScreen_y()=2,40 layout:getWidth()=3,320 layout:getHeight()=3,600
+        """)
+        XCTAssertFalse(native.hasVisibleComposeHost)
+        XCTAssertFalse(native.hasLocalTargets())
+
+        let wrappers = """
+        <node package="com.demo" bounds="[0,40][320,640]" />
+        <node package="com.demo" bounds="[20,60][80,120]" visible-to-user="false" />
+        <node package="com.demo" bounds="[20,660][80,720]" />
+        <node package="com.other" bounds="[20,60][80,120]" />
+        <node package="com.demo" class="android.view.View" resource-id="android:id/statusBarBackground" bounds="[0,0][320,40]" />
+        """
+        XCTAssertFalse(try accessibilitySnapshot(wrappers).hasLocalTargets(package: "com.demo"))
+        let finer = try accessibilitySnapshot(wrappers + """
+        <node package="com.demo" text="Action" bounds="[0,60][320,120]" />
+        """)
+        XCTAssertTrue(finer.hasLocalTargets(package: "com.demo"))
+        XCTAssertEqual(finer.hitTest(x: 100, y: 90, applicationOnly: true)?.text, "Action")
     }
 
     func testMixedSpliceKeepsNativeViewsAndScopesSemanticsToHost() throws {

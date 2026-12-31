@@ -583,7 +583,9 @@ final class PageInspectorModel: ObservableObject {
         pickCandidateIndex = 0
         lastPickPoint = nil
         lastPickAt = nil
-        if problems.isEmpty {
+        if problems.isEmpty, snapshot?.hasLocalTargets() == false {
+            status = L("No smaller controls found. Use Annotate and drag to select a region.")
+        } else if problems.isEmpty {
             let count = visibleNodes.count
             status = L("Captured at %@ · %@ visible views · click the screenshot to select a view and pick a color, right-click a view to annotate it",
                        Self.timeFormatter.string(from: Date()), count)
@@ -962,6 +964,14 @@ final class PageInspectorModel: ObservableObject {
                     }
                     DiagnosticLog.shared.info("inspector", "No finer Compose accessibility targets; keeping the JDWP View tree · page kind \(kind.rawValue)")
                     return (.success(snapshot), L("JDWP View tree"), kind)
+                }
+                // A custom host may expose virtual controls only through accessibility.
+                if !snapshot.hasLocalTargets(), !cancellation.isCancelled {
+                    let (result, backend) = dumpAccessibilityLayout(serial: serial, cli: cli, env: env, cancellation: cancellation)
+                    if case .success(let accessibility) = result, accessibility.hasLocalTargets(package: package) {
+                        DiagnosticLog.shared.info("inspector", "View tree has no local targets; using finer controls from \(backend)")
+                        return (.success(accessibility), L("%@ (no View properties)", backend), .unconfirmed)
+                    }
                 }
                 return (.success(snapshot), L("JDWP View tree"), .xml)
             case .failure(let error):

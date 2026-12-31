@@ -8,6 +8,7 @@ import AdbyCore
 final class InspectorSpacingMeasurementTests: XCTestCase {
     /// The card's layout is needed for both the preview and the saved spacing annotation.
     func testMeasuringParentUsesRawBoundsNotScreenshotContent() async throws {
+        _ = NSApplication.shared
         Localization.shared.use(.english)
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -27,6 +28,7 @@ final class InspectorSpacingMeasurementTests: XCTestCase {
               <node index="0" text="" class="android.view.View" bounds="[912,764][1250,1102]" />
               <node index="1" text="sample.user" class="android.widget.TextView" bounds="[932,1082][1230,1352]" />
             </node>
+            <node index="1" class="android.view.View" resource-id="overlay" bounds="[0,0][2160,4680]" />
           </node>
         </hierarchy>
         """
@@ -61,7 +63,14 @@ final class InspectorSpacingMeasurementTests: XCTestCase {
         XCTAssertEqual(inspector.displayBounds(of: card), card.bounds)
 
         XCTAssertTrue(inspector.node(atPixelX: 490, y: 400) === avatar)
-        inspector.selected = avatar
+        inspector.click(pixelX: 490, y: 400)
+        XCTAssertTrue(inspector.selected === avatar)
+        inspector.cycleCandidate(by: 1)
+        XCTAssertTrue(inspector.selected === card)
+        inspector.cycleCandidate(by: 1)
+        XCTAssertEqual(inspector.selected?.idName, "overlay")
+        inspector.cycleCandidate(by: -2)
+        XCTAssertTrue(inspector.selected === avatar)
         inspector.measureTarget = card
         XCTAssertEqual(inspector.measureBounds(of: card)?.y, 562)
         XCTAssertEqual(inspector.measureRelation, .contains)
