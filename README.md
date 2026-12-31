@@ -63,12 +63,12 @@ Open the source folder in a terminal and run:
 ```bash
 ./package.sh
 # Optional version and a new output directory:
-./package.sh 0.5.0 ./dist-local
+./package.sh 0.2.2 ./dist-local
 ```
 
 Creates `dist/Adby.app` and a ZIP for the build machine's architecture.
 Double-click the app or drag it into Applications. Existing output is never overwritten;
-choose a new output directory for another build. The default version is `0.5.0`.
+choose a new output directory for another build. The default version comes from `VERSION`.
 
 Packaging requires the Swift toolchain, but **does not require or bundle adb**.
 SwiftPM resources are included: Chinese translations and `scrcpy-server` 4.1 (with its

@@ -63,12 +63,12 @@ brew install --cask android-platform-tools
 ```bash
 ./package.sh
 # 可选：指定版本和新的输出目录
-./package.sh 0.5.0 ./dist-local
+./package.sh 0.2.2 ./dist-local
 ```
 
 生成 `dist/Adby.app` 和 ZIP，支持当前构建机器的 CPU 架构。
 可以双击启动或拖入“应用程序”。脚本不覆盖已有产物，再次打包请指定新的输出目录。
-默认版本为 `0.5.0`。
+默认版本从 `VERSION` 读取。
 
 打包需要 Swift 工具链，**不需要安装或捆绑 adb**。会包含 SwiftPM 资源：中文翻译，以及 `scrcpy-server` 4.1（附 Apache-2.0 LICENSE 和 NOTICE），Adby 会把它推送到设备上用于镜像。
 运行时缺少 adb 会在状态栏提示安装。

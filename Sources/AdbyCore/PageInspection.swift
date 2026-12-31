@@ -17,6 +17,11 @@ public enum PageInspection {
             other.x >= x && other.y >= y && other.maxX <= maxX && other.maxY <= maxY
         }
 
+        /// Allow for system bars and insets, but keep full-width rows selectable.
+        fileprivate func coversPage(_ page: Rect) -> Bool {
+            width >= page.width - page.width / 5 && height >= page.height - page.height / 5
+        }
+
         /// Parses `[x1,y1][x2,y2]`.
         public static func parse(_ text: String) -> Rect? {
             let numbers = text.split(whereSeparator: { !$0.isNumber && $0 != "-" }).compactMap { Int($0) }
@@ -127,6 +132,11 @@ public enum PageInspection {
             guard !hidden, let bounds else { return false }
             return bounds.width > 0 && bounds.height > 0
         }
+        fileprivate var isSystemBarBackground: Bool {
+            // ViewDebug reports framework IDs in the app's namespace.
+            className == "android.view.View" && (parent?.simpleClassName == "DecorView" || resourceID.hasPrefix("android:id/"))
+                && (idName == "statusBarBackground" || idName == "navigationBarBackground")
+        }
         /// Root first.
         public var ancestry: [Node] {
             var chain: [Node] = []
@@ -145,6 +155,9 @@ public enum PageInspection {
         public let layer: Int
         public let roots: [Node]
         public var isApplication: Bool { type == "APPLICATION" }
+        fileprivate var pageBounds: Rect? {
+            roots.filter(\.isVisible).compactMap(\.bounds).max { $0.area < $1.area }
+        }
         public var allNodes: [Node] {
             var result: [Node] = []
             func walk(_ n: Node) { result.append(n); n.children.forEach(walk) }
@@ -204,25 +217,18 @@ public enum PageInspection {
         }
 
         private static func hasNonComposeContent(_ nodes: [Node], hosts: [Node]) -> Bool {
-            let hostBounds = hosts.compactMap(\.bounds)
-            guard !hostBounds.isEmpty else { return false }
+            // A native sibling can be drawn entirely over a Compose surface.
+            // Geometry alone cannot tell a sibling from a host wrapper.
+            let wrappers = Set(hosts.flatMap(\.ancestry).map(\.id))
+            let hostIDs = Set(hosts.map(\.id))
             let containers: Set<String> = [
                 "android.view.View", "android.view.ViewGroup", "android.widget.FrameLayout",
                 "android.widget.LinearLayout", "android.widget.RelativeLayout", "android.widget.ScrollView",
                 "androidx.compose.ui.platform.ComposeView"
             ]
             return nodes.contains { node in
-                guard node.isVisible, let bounds = node.bounds,
-                      node.className != "androidx.compose.ui.platform.AndroidComposeView" else { return false }
-                // ViewDebug reports framework IDs in the app's namespace. Only
-                // ignore the system bar backgrounds attached directly to DecorView.
-                if node.className == "android.view.View", node.parent?.simpleClassName == "DecorView",
-                   node.idName == "statusBarBackground" || node.idName == "navigationBarBackground" {
-                    return false
-                }
-                // Ancestors wrap the host, they are not separate business content.
-                guard !hostBounds.contains(where: { bounds.contains($0) }) else { return false }
-                guard !hostBounds.contains(where: { $0.contains(bounds) }) else { return false }
+                guard node.isVisible, !node.isSystemBarBackground, !wrappers.contains(node.id),
+                      !node.ancestry.contains(where: { hostIDs.contains($0.id) }) else { return false }
                 if !node.idName.isEmpty || !node.text.isEmpty || !node.contentDescription.isEmpty { return true }
                 return !containers.contains(node.className)
             }
@@ -327,22 +333,42 @@ public enum PageInspection {
             windows.filter { !applicationOnly || $0.isApplication }.flatMap(\.allNodes)
         }
 
-        /// Topmost window first, then later branches before earlier ones and
-        /// descendants before ancestors. Estimated touch padding is a fallback.
+        /// A successful dump can contain only wrappers around one drawing surface.
+        /// System bars and targets from another app do not add inspectable content.
+        public func hasLocalTargets(package: String = "") -> Bool {
+            windows.contains { window in
+                guard window.isApplication else { return false }
+                let page = window.pageBounds
+                return window.allNodes.contains { node in
+                    guard node.isVisible, let bounds = node.bounds,
+                          package.isEmpty || node.accessibilityPackage.isEmpty || node.accessibilityPackage == package,
+                          !node.isSystemBarBackground else { return false }
+                    guard let page else { return true }
+                    return !bounds.coversPage(page) && PageInspection.intersection(bounds, page) != nil
+                }
+            }
+        }
+
+        /// Stay in the topmost window. Within it, prefer local controls over
+        /// page-sized layers, retaining front-to-back order in each group.
         public func candidates(x: Int, y: Int, applicationOnly: Bool,
                                contentBounds: (Node) -> Rect? = { _ in nil }) -> [Node] {
             let ordered = windows.filter { !applicationOnly || $0.isApplication }.sorted { $0.layer > $1.layer }
             for window in ordered {
-                var direct: [Node] = [], padding: [Node] = []
+                let page = window.pageBounds
+                var direct: [Node] = [], padding: [Node] = [], containers: [Node] = []
                 for node in window.allNodes.reversed() {
-                    guard node.isVisible, node.bounds?.contains(x: x, y: y) == true else { continue }
-                    if contentBounds(node)?.contains(x: x, y: y) == false {
+                    guard node.isVisible, let bounds = node.bounds, bounds.contains(x: x, y: y) else { continue }
+                    if let page, bounds.coversPage(page) {
+                        containers.append(node)
+                    } else if contentBounds(node)?.contains(x: x, y: y) == false {
                         padding.append(node)
                     } else {
                         direct.append(node)
                     }
                 }
-                if !direct.isEmpty || !padding.isEmpty { return direct + padding }
+                if !direct.isEmpty { return direct + containers + padding }
+                if !padding.isEmpty || !containers.isEmpty { return padding + containers }
             }
             return []
         }

@@ -4,6 +4,11 @@ All notable changes to this project are listed here. Versions before 1.0 may cha
 
 ## [Unreleased]
 
+### Fixed
+- Inspect now prefers controls over page-sized layers and checks accessibility for finer targets when the native tree exposes only a drawing surface.
+- XML controls layered over a full-screen ComposeView retain their native properties and measurements.
+- GitHub release packages display the version from their release tag.
+
 ### Added
 - Worktree creation now follows the one-branch-one-folder workflow:
   `examples/adby-worktree.zsh` provides shell helpers (`wtn`, `wtc`, `wtr`,

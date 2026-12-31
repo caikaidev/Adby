@@ -526,6 +526,7 @@
 "JDWP error %@" = "JDWP 错误 %@";
 "JDWP handshake failed: the app is not debuggable (not a debug build), or another debugger such as Android Studio is attached to the process" = "JDWP 握手失败：应用不可调试（非 debug 包），或已有调试器（如 Android Studio）连着该进程";
 "JDWP View tree" = "JDWP View 树";
+"No smaller controls found. Use Annotate and drag to select a region." = "未找到可单独选取的控件。可开启「批注」并拖动框选区域。";
 "L" = "左";
 "L %@ T %@ R %@ B %@ dp" = "左 %@ 上 %@ 右 %@ 下 %@ dp";
 "Language" = "语言";

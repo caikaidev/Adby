@@ -49,6 +49,7 @@ final class InspectorAnnotationRefreshTests: XCTestCase {
         await capture("FirstActivity")
         try await waitUntil { inspector.activity?.simpleName == "FirstActivity" && inspector.fragmentDetailsReady }
         XCTAssertNotNil(inspector.screenshot)
+        XCTAssertEqual(inspector.status, L("No smaller controls found. Use Annotate and drag to select a region."))
         inspector.annotating = true
         let region = PageInspection.Rect(x: 5, y: 5, width: 30, height: 30)
         inspector.beginRegionAnnotation(region)

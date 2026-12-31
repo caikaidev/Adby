@@ -42,6 +42,12 @@ jobs:
       - name: Bundle Adby.app
         run: |
           BIN_DIR=$(swift build -c release --show-bin-path)
+          VERSION=$(cat VERSION)
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+            VERSION="${VERSION%%[-+]*}"
+          fi
+          [[ "$VERSION" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] || { echo "Invalid app version"; exit 1; }
           APP=dist/Adby.app
           mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
           cp "$BIN_DIR/Adby" "$APP/Contents/MacOS/Adby"
@@ -50,7 +56,7 @@ jobs:
           cp -R "$BIN_DIR"/*.bundle "$APP/Contents/Resources/"
           ls "$APP/Contents/MacOS/" "$APP/Contents/Resources/"
           cp Assets/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
-          cat > "$APP/Contents/Info.plist" <<'PLIST'
+          cat > "$APP/Contents/Info.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
@@ -60,8 +66,8 @@ jobs:
             <key>CFBundleIdentifier</key><string>im.kaiye.adby</string>
             <key>CFBundleExecutable</key><string>Adby</string>
             <key>CFBundlePackageType</key><string>APPL</string>
-            <key>CFBundleShortVersionString</key><string>0.1.0</string>
-            <key>CFBundleVersion</key><string>1</string>
+            <key>CFBundleShortVersionString</key><string>$VERSION</string>
+            <key>CFBundleVersion</key><string>$GITHUB_RUN_NUMBER</string>
             <key>LSMinimumSystemVersion</key><string>14.0</string>
             <key>NSHighResolutionCapable</key><true/>
             <key>CFBundleIconFile</key><string>AppIcon</string>
